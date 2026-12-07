@@ -1,19 +1,67 @@
 # Compiled binaries & debug symbols
 DeskCategory.exe
+BuildInfo.g.cs
 *.exe
+*.dll
 *.pdb
+*.msi
+*.wixpdb
+*.obj
+*.o
+*.so
+*.dylib
 *.tmp
 *.log
+*.swp
 
-# Runtime / user data
+# Build & release output
+dist/
+build/
+out/
+node_modules/
+vendor/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Keys, certs & secrets
+.env
+.env.*
+!.env.example
+!.env.template
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+credentials*.json
+service-account*.json
+secrets.*
+*.token
+.npmrc
+.pypirc
+.netrc
+
+# Runtime / user data / local configs & DBs
 logs/
 DesktopStorage/
 config.json*
+*.local.*
+*.sqlite
+*.db
+*.bak
+*.dump
 
 # Visual preview outputs
 *_preview*/
 
-# IDE / build folders
+# IDE / OS / build folders
 .vs/
 bin/
 obj/
+Thumbs.db
+.DS_Store

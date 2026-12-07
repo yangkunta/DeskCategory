@@ -1,9 +1,10 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -13,22 +14,22 @@ using WinForms = System.Windows.Forms;
 
 namespace DeskCategory
 {
-    public class FenceManager : IFenceHost, IDisposable
+    public class GroupManager : IGroupHost, IDisposable
     {
         private const int HotkeySearchId = 9001;
-        private const int HotkeyNewFenceId = 9002;
+        private const int HotkeyNewGroupId = 9002;
         private const int HotkeyToggleHideId = 9003;
 
         private readonly Application app;
         private AppConfig config;
-        private readonly List<FenceWindow> windows = new List<FenceWindow>();
+        private readonly List<GroupWindow> windows = new List<GroupWindow>();
         private readonly Dictionary<string, InternalDragPayload> dragPayloads =
             new Dictionary<string, InternalDragPayload>(StringComparer.Ordinal);
 
         private WinForms.NotifyIcon trayIcon;
         private Icon trayIconGdi;
         private WinForms.ContextMenuStrip trayMenu;
-        private WinForms.ToolStripMenuItem miTrayHideFences;
+        private WinForms.ToolStripMenuItem miTrayHideGroups;
         private WinForms.ToolStripMenuItem miTrayLockLayout;
         private WinForms.ToolStripMenuItem miTrayHideNativeIcons;
 
@@ -37,13 +38,15 @@ namespace DeskCategory
         private HwndSource hotkeySource;
         private QuickSearchWindow activeQuickSearch;
 
-        private bool fencesHidden = false;
+        private bool groupsHidden = false;
         private bool weHidNativeIcons = false;
         private bool internalDropHandled = false;
         private volatile bool isDisposed = false;
+        private volatile bool isCheckingUpdates = false;
+        private CancellationTokenSource updateCheckCts;
         private string currentDisplaySignature;
 
-        public FenceManager(Application app)
+        public GroupManager(Application app)
         {
             this.app = app;
         }
@@ -60,7 +63,7 @@ namespace DeskCategory
                 ApplyDisplaySignatureLayoutIfSaved();
             }
 
-            CreateAllFenceWindows();
+            CreateAllGroupWindows();
             SetupTrayIcon();
             SetupDesktopHook();
             SetupDesktopWatcher();
@@ -75,9 +78,10 @@ namespace DeskCategory
             SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
 
             bool shouldShowWelcome = config.ShowWelcomeOnStartup;
-            bool shouldAutoSmartCategorize = (isFirstRun && config.Fences.Count == 0);
+            bool shouldAutoSmartCategorize = (isFirstRun && config.Groups.Count == 0);
+            bool shouldCheckUpdates = config.AutoCheckUpdates && ShouldRunScheduledUpdateCheck();
 
-            if (shouldShowWelcome || shouldAutoSmartCategorize)
+            if (shouldShowWelcome || shouldAutoSmartCategorize || shouldCheckUpdates)
             {
                 app.Dispatcher.BeginInvoke((Action)(() =>
                 {
@@ -86,10 +90,14 @@ namespace DeskCategory
                     {
                         OpenHelpGuide();
                     }
-                    if (!isDisposed && shouldAutoSmartCategorize && config.Fences.Count == 0)
+                    if (!isDisposed && shouldAutoSmartCategorize && config.Groups.Count == 0)
                     {
                         OpenImportWizard();
                         SaveConfig();
+                    }
+                    if (!isDisposed && shouldCheckUpdates)
+                    {
+                        CheckForUpdatesInternal(true);
                     }
                 }), DispatcherPriority.ApplicationIdle);
             }
@@ -115,24 +123,24 @@ namespace DeskCategory
 
         private void ApplyDisplaySignatureLayoutIfSaved()
         {
-            List<FenceLayoutRect> saved;
+            List<GroupLayoutRect> saved;
             if (config.DisplayLayouts != null &&
                 config.DisplayLayouts.TryGetValue(currentDisplaySignature, out saved))
             {
-                ConfigManager.ApplyLayoutRects(config.Fences, saved);
+                ConfigManager.ApplyLayoutRects(config.Groups, saved);
             }
         }
 
-        private void CreateAllFenceWindows()
+        private void CreateAllGroupWindows()
         {
-            foreach (FenceModel model in config.Fences)
+            foreach (GroupModel model in config.Groups)
             {
                 ClampModelIntoWorkArea(model);
-                CreateFenceWindow(model);
+                CreateGroupWindow(model);
             }
         }
 
-        private void ClampModelIntoWorkArea(FenceModel model)
+        private void ClampModelIntoWorkArea(GroupModel model)
         {
             double vLeft = SystemParameters.VirtualScreenLeft;
             double vTop = SystemParameters.VirtualScreenTop;
@@ -152,12 +160,12 @@ namespace DeskCategory
             }
         }
 
-        private FenceWindow CreateFenceWindow(FenceModel model)
+        private GroupWindow CreateGroupWindow(GroupModel model)
         {
-            var win = new FenceWindow(model, config, this, false);
+            var win = new GroupWindow(model, config, this, false);
             win.UpdateLockState();
             windows.Add(win);
-            if (!fencesHidden)
+            if (!groupsHidden)
             {
                 win.Show();
             }
@@ -170,7 +178,7 @@ namespace DeskCategory
         {
             if (trayIcon == null)
             {
-                trayIconGdi = CreateTrayGridIcon();
+                trayIconGdi = Win32Interop.GetAppTrayIcon() ?? CreateTrayGridIcon();
                 trayIcon = new WinForms.NotifyIcon
                 {
                     Icon = trayIconGdi,
@@ -190,14 +198,14 @@ namespace DeskCategory
             var oldMenu = trayMenu;
             var menu = new WinForms.ContextMenuStrip();
 
-            menu.Items.Add(Loc.T("tray.new_virtual"), null, (s, e) => CreateNewFenceInteractive(FenceKind.Virtual, null));
-            menu.Items.Add(Loc.T("tray.new_portal"), null, (s, e) => CreateNewFenceInteractive(FenceKind.FolderPortal, null));
+            menu.Items.Add(Loc.T("tray.new_virtual"), null, (s, e) => CreateNewGroupInteractive(GroupKind.Virtual, null));
+            menu.Items.Add(Loc.T("tray.new_folder"), null, (s, e) => CreateNewGroupInteractive(GroupKind.LinkedFolder, null));
             menu.Items.Add(Loc.Tf("tray.quick_search", config.QuickSearchHotkey), null, (s, e) => OpenQuickSearch());
             menu.Items.Add(new WinForms.ToolStripSeparator());
 
-            miTrayHideFences = new WinForms.ToolStripMenuItem(Loc.T("tray.hide_fences")) { CheckOnClick = false };
-            miTrayHideFences.Click += (s, e) => ToggleAllFencesVisibility();
-            menu.Items.Add(miTrayHideFences);
+            miTrayHideGroups = new WinForms.ToolStripMenuItem(Loc.T("tray.hide_groups")) { CheckOnClick = false };
+            miTrayHideGroups.Click += (s, e) => ToggleAllGroupsVisibility();
+            menu.Items.Add(miTrayHideGroups);
 
             miTrayLockLayout = new WinForms.ToolStripMenuItem(Loc.T("tray.lock_layout")) { Checked = config.LockLayout };
             miTrayLockLayout.Click += (s, e) => SetLockLayout(!config.LockLayout);
@@ -225,7 +233,7 @@ namespace DeskCategory
                 sub.Click += (s, e) =>
                 {
                     config.Language = captured.Code;
-                    ApplyLanguageChanged();
+                    app.Dispatcher.BeginInvoke(new Action(ApplyLanguageChanged));
                 };
                 miLang.DropDownItems.Add(sub);
             }
@@ -233,12 +241,13 @@ namespace DeskCategory
 
             menu.Items.Add(Loc.T("tray.settings"), null, (s, e) => OpenSettings());
             menu.Items.Add(Loc.T("tray.help"), null, (s, e) => OpenHelpGuide());
+            menu.Items.Add(Loc.T("tray.check_updates"), null, (s, e) => CheckForUpdatesInteractive());
             menu.Items.Add(new WinForms.ToolStripSeparator());
             menu.Items.Add(Loc.T("tray.exit"), null, (s, e) => ExitApplication());
 
             menu.Opening += (s, e) =>
             {
-                miTrayHideFences.Text = fencesHidden ? Loc.T("tray.show_fences") : Loc.T("tray.hide_fences");
+                miTrayHideGroups.Text = groupsHidden ? Loc.T("tray.show_groups") : Loc.T("tray.hide_groups");
                 miTrayLockLayout.Checked = config.LockLayout;
                 miTrayHideNativeIcons.Checked = !Win32Interop.AreNativeDesktopIconsVisible();
             };
@@ -294,7 +303,7 @@ namespace DeskCategory
             desktopHook.EnableDoubleClickToggle = config.EnableDesktopDoubleClickToggle;
             desktopHook.EnableDragCreate = config.EnableDesktopDragCreate;
 
-            desktopHook.DesktopBlankDoubleClicked += (s, e) => ToggleAllFencesVisibility();
+            desktopHook.DesktopBlankDoubleClicked += (s, e) => ToggleAllGroupsVisibility();
             desktopHook.DesktopDragCompleted += OnDesktopDragCompleted;
             desktopHook.Start();
         }
@@ -310,32 +319,32 @@ namespace DeskCategory
                 : Loc.T("drag.create_empty");
 
             var miVirtual = new MenuItem { Header = virtualLabel };
-            miVirtual.Click += (s, args) => CreateFenceFromDragSelection(e.ScreenRectDip, capturedPaths);
+            miVirtual.Click += (s, args) => CreateGroupFromDragSelection(e.ScreenRectDip, capturedPaths);
 
-            var miPortal = new MenuItem { Header = Loc.T("drag.create_portal") };
-            miPortal.Click += (s, args) => CreateNewFenceInteractive(FenceKind.FolderPortal, e.ScreenRectDip);
+            var miLinkedFolder = new MenuItem { Header = Loc.T("drag.create_folder") };
+            miLinkedFolder.Click += (s, args) => CreateNewGroupInteractive(GroupKind.LinkedFolder, e.ScreenRectDip);
 
             var miCancel = new MenuItem { Header = Loc.T("common.cancel") };
             menu.Items.Add(miVirtual);
-            menu.Items.Add(miPortal);
+            menu.Items.Add(miLinkedFolder);
             menu.Items.Add(new Separator());
             menu.Items.Add(miCancel);
             menu.IsOpen = true;
         }
 
-        private void CreateFenceFromDragSelection(Rect boundsDip, List<string> capturedPaths)
+        private void CreateGroupFromDragSelection(Rect boundsDip, List<string> capturedPaths)
         {
             string input = InputDialog.Show(
                 Loc.T("drag.new_title"),
                 Loc.T("drag.new_prompt"),
-                Loc.Tf("common.new_category_fmt", config.Fences.Count + 1),
+                Loc.Tf("common.new_category_fmt", config.Groups.Count + 1),
                 null);
             if (string.IsNullOrWhiteSpace(input)) return;
 
-            var model = new FenceModel
+            var model = new GroupModel
             {
                 Title = input.Trim(),
-                Kind = FenceKind.Virtual,
+                Kind = GroupKind.Virtual,
                 Left = boundsDip.Left,
                 Top = boundsDip.Top,
                 Width = Math.Max(220, boundsDip.Width),
@@ -351,7 +360,7 @@ namespace DeskCategory
                     if (Win32Interop.IsShellClsidPath(p))
                     {
                         string clsid = Win32Interop.ExtractClsidFromShellPath(p);
-                        model.Items.Add(new FenceItemModel
+                        model.Items.Add(new GroupItemModel
                         {
                             TargetPath = p,
                             DisplayName = Win32Interop.GetShellClsidDisplayName(p),
@@ -364,7 +373,7 @@ namespace DeskCategory
                     string errMsg;
                     string finalPath = ConfigManager.MoveFromDesktopToStorage(p, out errMsg);
                     string origPath = string.Equals(finalPath, p, StringComparison.OrdinalIgnoreCase) ? null : p;
-                    model.Items.Add(new FenceItemModel
+                    model.Items.Add(new GroupItemModel
                     {
                         TargetPath = finalPath,
                         DisplayName = Win32Interop.GetCleanDisplayName(p),
@@ -377,9 +386,9 @@ namespace DeskCategory
                 }
             }
 
-            if (fencesHidden) ToggleAllFencesVisibility();
-            config.Fences.Add(model);
-            CreateFenceWindow(model);
+            if (groupsHidden) ToggleAllGroupsVisibility();
+            config.Groups.Add(model);
+            CreateGroupWindow(model);
             SaveConfig();
         }
 
@@ -400,13 +409,13 @@ namespace DeskCategory
             foreach (string path in paths)
             {
                 if (!Win32Interop.IsSafeLocalDirectoryPath(path)) continue;
-                bool exists = config.Fences.Any(f => f.Kind == FenceKind.Virtual &&
+                bool exists = config.Groups.Any(f => f.Kind == GroupKind.Virtual &&
                     f.Items.Any(it => string.Equals(it.TargetPath, path, StringComparison.OrdinalIgnoreCase)));
                 if (exists) continue;
 
                 AutoRuleModel rule = AutoCategorizer.ClassifyPath(path, config.AutoRules);
-                FenceWindow targetWin = windows.FirstOrDefault(w =>
-                    w.Model.Kind == FenceKind.Virtual &&
+                GroupWindow targetWin = windows.FirstOrDefault(w =>
+                    w.Model.Kind == GroupKind.Virtual &&
                     string.Equals(w.Model.Title, rule.CategoryName, StringComparison.OrdinalIgnoreCase));
 
                 string finalPath = path;
@@ -423,7 +432,7 @@ namespace DeskCategory
 
                 if (targetWin == null)
                 {
-                    List<FenceModel> built = AutoCategorizer.BuildAutoCategorizedFences(
+                    List<GroupModel> built = AutoCategorizer.BuildAutoCategorizedGroups(
                         new List<CategorizedGroup>
                         {
                             new CategorizedGroup { Rule = rule, Paths = new List<string> { finalPath } }
@@ -437,8 +446,8 @@ namespace DeskCategory
                             built[0].Items[0].DisplayName = Win32Interop.GetCleanDisplayName(path);
                             built[0].Items[0].OriginalDesktopPath = origPath;
                         }
-                        config.Fences.Add(built[0]);
-                        CreateFenceWindow(built[0]);
+                        config.Groups.Add(built[0]);
+                        CreateGroupWindow(built[0]);
                     }
                 }
                 else
@@ -472,7 +481,7 @@ namespace DeskCategory
             if (hotkeySource == null || hotkeySource.IsDisposed) return;
             IntPtr hwnd = hotkeySource.Handle;
             Win32Interop.UnregisterHotKey(hwnd, HotkeySearchId);
-            Win32Interop.UnregisterHotKey(hwnd, HotkeyNewFenceId);
+            Win32Interop.UnregisterHotKey(hwnd, HotkeyNewGroupId);
             Win32Interop.UnregisterHotKey(hwnd, HotkeyToggleHideId);
 
             uint mod, vk;
@@ -480,9 +489,9 @@ namespace DeskCategory
             {
                 Win32Interop.RegisterHotKey(hwnd, HotkeySearchId, mod, vk);
             }
-            if (Win32Interop.ParseHotkeyString(config.NewFenceHotkey, out mod, out vk))
+            if (Win32Interop.ParseHotkeyString(config.NewGroupHotkey, out mod, out vk))
             {
-                Win32Interop.RegisterHotKey(hwnd, HotkeyNewFenceId, mod, vk);
+                Win32Interop.RegisterHotKey(hwnd, HotkeyNewGroupId, mod, vk);
             }
             if (Win32Interop.ParseHotkeyString(config.ToggleHideHotkey, out mod, out vk))
             {
@@ -492,8 +501,16 @@ namespace DeskCategory
 
         private IntPtr HotkeyWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
+            const int WM_CLOSE = 0x0010;
+            const int WM_ENDSESSION = 0x0016;
             try
             {
+                if ((msg == WM_CLOSE || (msg == WM_ENDSESSION && wParam != IntPtr.Zero)) && !isDisposed)
+                {
+                    handled = true;
+                    app.Dispatcher.BeginInvoke(new Action(ExitApplication));
+                    return IntPtr.Zero;
+                }
                 if (msg == Win32Interop.WM_HOTKEY && !isDisposed)
                 {
                     int id = unchecked((int)wParam.ToInt64());
@@ -502,14 +519,14 @@ namespace DeskCategory
                         OpenQuickSearch();
                         handled = true;
                     }
-                    else if (id == HotkeyNewFenceId)
+                    else if (id == HotkeyNewGroupId)
                     {
-                        CreateNewFenceInteractive(FenceKind.Virtual, null);
+                        CreateNewGroupInteractive(GroupKind.Virtual, null);
                         handled = true;
                     }
                     else if (id == HotkeyToggleHideId)
                     {
-                        ToggleAllFencesVisibility();
+                        ToggleAllGroupsVisibility();
                         handled = true;
                     }
                 }
@@ -520,31 +537,31 @@ namespace DeskCategory
 
         #endregion
 
-        #region Core Actions & IFenceHost
+        #region Core Actions & IGroupHost
 
         public void SaveConfig()
         {
             if (config == null || isDisposed) return;
             if (config.DisplayLayouts == null)
             {
-                config.DisplayLayouts = new Dictionary<string, List<FenceLayoutRect>>(StringComparer.OrdinalIgnoreCase);
+                config.DisplayLayouts = new Dictionary<string, List<GroupLayoutRect>>(StringComparer.OrdinalIgnoreCase);
             }
-            config.DisplayLayouts[currentDisplaySignature ?? "DEFAULT"] = ConfigManager.CaptureLayoutRects(config.Fences);
+            config.DisplayLayouts[currentDisplaySignature ?? "DEFAULT"] = ConfigManager.CaptureLayoutRects(config.Groups);
             ConfigManager.Save(config);
         }
 
-        public FenceWindow FindFenceWindow(string fenceId)
+        public GroupWindow FindGroupWindow(string groupId)
         {
-            return windows.FirstOrDefault(w => string.Equals(w.Model.Id, fenceId, StringComparison.OrdinalIgnoreCase));
+            return windows.FirstOrDefault(w => string.Equals(w.Model.Id, groupId, StringComparison.OrdinalIgnoreCase));
         }
 
-        public System.Windows.Point SnapFencePosition(FenceWindow moving, Rect candidate)
+        public System.Windows.Point SnapGroupPosition(GroupWindow moving, Rect candidate)
         {
             const double snapDist = 12.0;
             double bestX = candidate.Left;
             double bestY = candidate.Top;
 
-            foreach (FenceWindow other in windows)
+            foreach (GroupWindow other in windows)
             {
                 if (other == moving || !other.IsVisible) continue;
                 Rect r = new Rect(other.Left, other.Top, other.Width, other.Height);
@@ -563,54 +580,61 @@ namespace DeskCategory
             return new System.Windows.Point(bestX, bestY);
         }
 
-        public void OpenFenceStyleDialog(FenceWindow fenceWindow)
+        public void OpenGroupStyleDialog(GroupWindow groupWindow)
         {
-            FenceKind oldKind = fenceWindow.Model.Kind;
-            string oldPortalPath = fenceWindow.Model.PortalPath ?? string.Empty;
+            GroupKind oldKind = groupWindow.Model.Kind;
+            string oldFolderPath = groupWindow.Model.FolderPath ?? string.Empty;
 
-            var dlg = new FenceStyleDialog(fenceWindow.Model, config);
+            var dlg = new GroupStyleDialog(groupWindow.Model, config);
             if (dlg.ShowDialog() == true)
             {
-                bool portalChanged = (oldKind != fenceWindow.Model.Kind) ||
-                    !string.Equals(oldPortalPath, fenceWindow.Model.PortalPath ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+                if (isDisposed || !windows.Contains(groupWindow)) return;
 
-                if (portalChanged)
+                bool folderChanged = (oldKind != groupWindow.Model.Kind) ||
+                    !string.Equals(oldFolderPath, groupWindow.Model.FolderPath ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+
+                if (oldKind == GroupKind.Virtual && groupWindow.Model.Kind == GroupKind.LinkedFolder)
                 {
-                    FenceModel m = fenceWindow.Model;
-                    windows.Remove(fenceWindow);
-                    fenceWindow.Close();
-                    CreateFenceWindow(m);
+                    RestoreVirtualItemsToDesktop(groupWindow.Model);
+                }
+
+                if (folderChanged)
+                {
+                    GroupModel m = groupWindow.Model;
+                    windows.Remove(groupWindow);
+                    groupWindow.Close();
+                    CreateGroupWindow(m);
                 }
                 else
                 {
-                    fenceWindow.ApplyThemeAndStyle();
+                    groupWindow.ApplyThemeAndStyle();
                 }
                 SaveConfig();
             }
         }
 
-        public void CreateNewFenceInteractive(FenceKind kind, Rect? customBounds)
+        public void CreateNewGroupInteractive(GroupKind kind, Rect? customBounds)
         {
-            string portalPath = string.Empty;
+            string folderPath = string.Empty;
             string defaultTitle = Loc.T("common.new_category_default");
 
-            if (kind == FenceKind.FolderPortal)
+            if (kind == GroupKind.LinkedFolder)
             {
                 using (var dlg = new WinForms.FolderBrowserDialog())
                 {
-                    dlg.Description = Loc.T("portal.browse_desc");
+                    dlg.Description = Loc.T("folder.browse_desc");
                     if (dlg.ShowDialog() != WinForms.DialogResult.OK || string.IsNullOrWhiteSpace(dlg.SelectedPath))
                     {
                         return;
                     }
                     if (!Win32Interop.IsSafeLocalDirectoryPath(dlg.SelectedPath))
                     {
-                        MessageBox.Show(Loc.T("style.invalid_portal"), Loc.T("app.name"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                        MessageBox.Show(Loc.T("style.invalid_folder"), Loc.T("app.name"), MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
-                    portalPath = dlg.SelectedPath;
-                    defaultTitle = Win32Interop.SafeGetFileName(portalPath);
-                    if (string.IsNullOrEmpty(defaultTitle)) defaultTitle = portalPath;
+                    folderPath = dlg.SelectedPath;
+                    defaultTitle = Win32Interop.SafeGetFileName(folderPath);
+                    if (string.IsNullOrEmpty(defaultTitle)) defaultTitle = folderPath;
                 }
             }
             else
@@ -618,21 +642,21 @@ namespace DeskCategory
                 string input = InputDialog.Show(
                     Loc.T("new_virtual.title"),
                     Loc.T("new_virtual.prompt"),
-                    Loc.Tf("common.new_category_fmt", config.Fences.Count + 1),
+                    Loc.Tf("common.new_category_fmt", config.Groups.Count + 1),
                     null);
                 if (string.IsNullOrWhiteSpace(input)) return;
                 defaultTitle = input.Trim();
             }
 
             Rect wa = SystemParameters.WorkArea;
-            double offset = (config.Fences.Count % 6) * 28;
+            double offset = (config.Groups.Count % 6) * 28;
             Rect bounds = customBounds ?? new Rect(wa.Left + 80 + offset, wa.Top + 80 + offset, 340, 260);
 
-            var model = new FenceModel
+            var model = new GroupModel
             {
                 Title = defaultTitle,
                 Kind = kind,
-                PortalPath = portalPath,
+                FolderPath = folderPath,
                 Left = bounds.Left,
                 Top = bounds.Top,
                 Width = Math.Max(220, bounds.Width),
@@ -640,33 +664,41 @@ namespace DeskCategory
                 ExpandedHeight = Math.Max(180, bounds.Height)
             };
 
-            if (fencesHidden) ToggleAllFencesVisibility();
+            if (groupsHidden) ToggleAllGroupsVisibility();
 
-            config.Fences.Add(model);
-            CreateFenceWindow(model);
+            config.Groups.Add(model);
+            CreateGroupWindow(model);
             SaveConfig();
         }
 
-        public void RemoveFence(FenceWindow fenceWindow)
+        private static void RestoreVirtualItemsToDesktop(GroupModel model)
         {
-            if (fenceWindow.Model.Kind == FenceKind.Virtual)
+            if (model == null || model.Items == null || model.Items.Count == 0) return;
+            foreach (GroupItemModel item in model.Items)
             {
-                foreach (FenceItemModel item in fenceWindow.Model.Items)
+                if (item == null || string.IsNullOrWhiteSpace(item.TargetPath)) continue;
+                if (Win32Interop.IsShellClsidPath(item.TargetPath))
                 {
-                    if (Win32Interop.IsShellClsidPath(item.TargetPath))
-                    {
-                        Win32Interop.SetSystemDesktopIconVisible(Win32Interop.ExtractClsidFromShellPath(item.TargetPath), true);
-                    }
-                    else if (ConfigManager.IsPathInDesktopStorage(item.TargetPath))
-                    {
-                        string restored;
-                        ConfigManager.RestoreFromStorageToDesktop(item.TargetPath, item.OriginalDesktopPath, out restored);
-                    }
+                    Win32Interop.SetSystemDesktopIconVisible(Win32Interop.ExtractClsidFromShellPath(item.TargetPath), true);
+                }
+                else if (ConfigManager.IsPathInDesktopStorage(item.TargetPath))
+                {
+                    string restored;
+                    ConfigManager.RestoreFromStorageToDesktop(item.TargetPath, item.OriginalDesktopPath, out restored);
                 }
             }
-            windows.Remove(fenceWindow);
-            config.Fences.Remove(fenceWindow.Model);
-            fenceWindow.Close();
+            model.Items.Clear();
+        }
+
+        public void RemoveGroup(GroupWindow groupWindow)
+        {
+            if (groupWindow.Model.Kind == GroupKind.Virtual)
+            {
+                RestoreVirtualItemsToDesktop(groupWindow.Model);
+            }
+            windows.Remove(groupWindow);
+            config.Groups.Remove(groupWindow.Model);
+            groupWindow.Close();
             SaveConfig();
         }
 
@@ -697,13 +729,13 @@ namespace DeskCategory
             return internalDropHandled;
         }
 
-        public string RegisterInternalDragPayload(string sourceFenceId, string itemId, string targetPath)
+        public string RegisterInternalDragPayload(string sourceGroupId, string itemId, string targetPath)
         {
             dragPayloads.Clear();
             string token = Guid.NewGuid().ToString("N");
             dragPayloads[token] = new InternalDragPayload
             {
-                SourceFenceId = sourceFenceId,
+                SourceGroupId = sourceGroupId,
                 ItemId = itemId,
                 TargetPath = targetPath
             };
@@ -722,9 +754,9 @@ namespace DeskCategory
             return null;
         }
 
-        public bool IsScreenPointOverAnyFence(Win32Interop.POINT screenPtPx)
+        public bool IsScreenPointOverAnyGroup(Win32Interop.POINT screenPtPx)
         {
-            foreach (FenceWindow w in windows)
+            foreach (GroupWindow w in windows)
             {
                 if (!w.IsVisible) continue;
                 try
@@ -754,19 +786,19 @@ namespace DeskCategory
         public void SetLockLayout(bool locked)
         {
             config.LockLayout = locked;
-            foreach (FenceWindow w in windows)
+            foreach (GroupWindow w in windows)
             {
                 w.UpdateLockState();
             }
             SaveConfig();
         }
 
-        public void ToggleAllFencesVisibility()
+        public void ToggleAllGroupsVisibility()
         {
-            fencesHidden = !fencesHidden;
-            foreach (FenceWindow w in windows)
+            groupsHidden = !groupsHidden;
+            foreach (GroupWindow w in windows)
             {
-                if (fencesHidden)
+                if (groupsHidden)
                 {
                     w.Hide();
                 }
@@ -794,18 +826,20 @@ namespace DeskCategory
             var wiz = new ImportDesktopWizard(config);
             if (wiz.ShowDialog() == true && wiz.SelectedGroups.Count > 0)
             {
-                List<FenceModel> created = AutoCategorizer.BuildAutoCategorizedFences(
+                if (isDisposed) return;
+
+                List<GroupModel> created = AutoCategorizer.BuildAutoCategorizedGroups(
                     wiz.SelectedGroups,
                     config,
                     SystemParameters.WorkArea);
 
-                if (fencesHidden) ToggleAllFencesVisibility();
+                if (groupsHidden) ToggleAllGroupsVisibility();
 
-                foreach (FenceModel m in created)
+                foreach (GroupModel m in created)
                 {
                     if (wiz.MoveDesktopItemsOnImport)
                     {
-                        foreach (FenceItemModel item in m.Items)
+                        foreach (GroupItemModel item in m.Items)
                         {
                             if (Win32Interop.IsShellClsidPath(item.TargetPath))
                             {
@@ -825,8 +859,8 @@ namespace DeskCategory
                             }
                         }
                     }
-                    config.Fences.Add(m);
-                    CreateFenceWindow(m);
+                    config.Groups.Add(m);
+                    CreateGroupWindow(m);
                 }
 
                 if (wiz.HideNativeIconsAfterImport)
@@ -860,7 +894,7 @@ namespace DeskCategory
                 Name = name,
                 CreatedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
                 DisplaySignature = currentDisplaySignature,
-                Rects = ConfigManager.CaptureLayoutRects(config.Fences)
+                Rects = ConfigManager.CaptureLayoutRects(config.Groups)
             });
             SaveConfig();
             return true;
@@ -869,8 +903,8 @@ namespace DeskCategory
         private void RestoreSnapshot(LayoutSnapshot snapshot)
         {
             if (snapshot == null) return;
-            ConfigManager.ApplyLayoutRects(config.Fences, snapshot.Rects);
-            foreach (FenceWindow w in windows)
+            ConfigManager.ApplyLayoutRects(config.Groups, snapshot.Rects);
+            foreach (GroupWindow w in windows)
             {
                 ClampModelIntoWorkArea(w.Model);
                 w.SyncBoundsFromModel();
@@ -900,18 +934,105 @@ namespace DeskCategory
                 CreateSnapshot,
                 RestoreSnapshot,
                 DeleteSnapshot,
-                RestoreAllDesktopStorageItems);
+                RestoreAllDesktopStorageItems,
+                CheckForUpdatesInteractive);
             win.ShowDialog();
+        }
+
+        private bool ShouldRunScheduledUpdateCheck()
+        {
+            if (config == null || string.IsNullOrWhiteSpace(config.LastUpdateCheckUtc)) return true;
+            DateTime lastUtc;
+            if (DateTime.TryParse(config.LastUpdateCheckUtc, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out lastUtc))
+            {
+                return (DateTime.UtcNow - lastUtc).TotalHours >= 24.0;
+            }
+            return true;
+        }
+
+        public void CheckForUpdatesInteractive()
+        {
+            CheckForUpdatesInternal(false);
+        }
+
+        private async void CheckForUpdatesInternal(bool silent)
+        {
+            if (isDisposed || isCheckingUpdates) return;
+            isCheckingUpdates = true;
+            var cts = new CancellationTokenSource();
+            updateCheckCts = cts;
+            try
+            {
+                UpdateReleaseInfo info = await UpdateService.CheckForUpdateAsync(cts.Token);
+                if (isDisposed || cts.IsCancellationRequested || app.Dispatcher.HasShutdownStarted) return;
+
+                if (config != null)
+                {
+                    config.LastUpdateCheckUtc = DateTime.UtcNow.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
+                    SaveConfig();
+                }
+
+                if (info.NoReleasesYet)
+                {
+                    if (!silent)
+                    {
+                        MessageBox.Show(Loc.Tf("update.no_release", BuildInfo.Version), Loc.T("update.title"), MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                    return;
+                }
+
+                if (info.IsUpdateAvailable)
+                {
+                    var dlg = new UpdateDialog(info, msiPath =>
+                    {
+                        if (isDisposed) return;
+                        try
+                        {
+                            UpdateService.LaunchVerifiedInstaller(msiPath);
+                            ExitApplication();
+                        }
+                        catch (Exception ex)
+                        {
+                            MessageBox.Show(Loc.Tf("update.download_failed", ex.Message), Loc.T("app.name"), MessageBoxButton.OK, MessageBoxImage.Error);
+                        }
+                    });
+                    dlg.ShowDialog();
+                }
+                else if (!silent)
+                {
+                    MessageBox.Show(Loc.Tf("update.up_to_date", BuildInfo.Version), Loc.T("update.title"), MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                if (!silent && !isDisposed && !cts.IsCancellationRequested && !app.Dispatcher.HasShutdownStarted)
+                {
+                    MessageBox.Show(Loc.Tf("update.check_failed", ex.Message), Loc.T("update.title"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+            finally
+            {
+                isCheckingUpdates = false;
+                if (ReferenceEquals(updateCheckCts, cts))
+                {
+                    updateCheckCts = null;
+                }
+                cts.Dispose();
+            }
         }
 
         private void RestoreAllDesktopStorageItems()
         {
             int restoredCount = 0;
-            foreach (FenceWindow w in windows)
+            foreach (GroupWindow w in windows)
             {
-                if (w.Model.Kind != FenceKind.Virtual) continue;
-                var toRemove = new List<FenceItemModel>();
-                foreach (FenceItemModel item in w.Model.Items)
+                if (w.Model.Kind != GroupKind.Virtual) continue;
+                var toRemove = new List<GroupItemModel>();
+                foreach (GroupItemModel item in w.Model.Items)
                 {
                     if (Win32Interop.IsShellClsidPath(item.TargetPath))
                     {
@@ -929,7 +1050,7 @@ namespace DeskCategory
                         }
                     }
                 }
-                foreach (FenceItemModel rm in toRemove)
+                foreach (GroupItemModel rm in toRemove)
                 {
                     w.Model.Items.Remove(rm);
                 }
@@ -944,7 +1065,7 @@ namespace DeskCategory
         {
             Loc.SetLanguage(config.Language);
             RebuildTrayMenu();
-            foreach (FenceWindow w in windows)
+            foreach (GroupWindow w in windows)
             {
                 w.RefreshLocalizedTexts();
             }
@@ -978,7 +1099,7 @@ namespace DeskCategory
 
             RegisterConfiguredHotkeys();
 
-            foreach (FenceWindow w in windows)
+            foreach (GroupWindow w in windows)
             {
                 w.ApplyThemeAndStyle();
                 if (languageChanged) w.RefreshLocalizedTexts();
@@ -1029,14 +1150,26 @@ namespace DeskCategory
                     // Preserve local machine's AutoStart state rather than silently enabling from untrusted backup
                     imported.AutoStartWithWindows = config.AutoStartWithWindows;
 
-                    foreach (FenceWindow w in windows.ToList())
+                    // Restore current managed DesktopStorage & hidden system icons before replacing config
+                    if (config != null && config.Groups != null)
+                    {
+                        foreach (GroupModel existing in config.Groups)
+                        {
+                            if (existing != null && existing.Kind == GroupKind.Virtual)
+                            {
+                                RestoreVirtualItemsToDesktop(existing);
+                            }
+                        }
+                    }
+
+                    foreach (GroupWindow w in windows.ToList())
                     {
                         w.Close();
                     }
                     windows.Clear();
                     config = imported;
                     Loc.SetLanguage(config.Language);
-                    CreateAllFenceWindows();
+                    CreateAllGroupWindows();
                     ApplySettingsFromWindow(true, true);
                     MessageBox.Show(Loc.T("import_cfg.success"), Loc.T("app.name"), MessageBoxButton.OK, MessageBoxImage.Information);
                     return true;
@@ -1058,13 +1191,13 @@ namespace DeskCategory
             }
 
             var entries = new List<SearchResultEntry>();
-            foreach (FenceWindow w in windows)
+            foreach (GroupWindow w in windows)
             {
-                foreach (FenceItemModel item in w.GetCurrentItemsSnapshot())
+                foreach (GroupItemModel item in w.GetCurrentItemsSnapshot())
                 {
                     entries.Add(new SearchResultEntry
                     {
-                        FenceTitle = w.Model.Title,
+                        GroupTitle = w.Model.Title,
                         DisplayName = string.IsNullOrEmpty(item.DisplayName)
                             ? Win32Interop.GetCleanDisplayName(item.TargetPath)
                             : item.DisplayName,
@@ -1085,11 +1218,11 @@ namespace DeskCategory
             app.Dispatcher.BeginInvoke((Action)(() =>
             {
                 if (isDisposed || config == null || app.Dispatcher.HasShutdownStarted) return;
-                config.DisplayLayouts[currentDisplaySignature] = ConfigManager.CaptureLayoutRects(config.Fences);
+                config.DisplayLayouts[currentDisplaySignature] = ConfigManager.CaptureLayoutRects(config.Groups);
                 currentDisplaySignature = ConfigManager.GetCurrentDisplaySignature();
 
                 ApplyDisplaySignatureLayoutIfSaved();
-                foreach (FenceWindow w in windows)
+                foreach (GroupWindow w in windows)
                 {
                     ClampModelIntoWorkArea(w.Model);
                     w.SyncBoundsFromModel();
@@ -1109,6 +1242,11 @@ namespace DeskCategory
             if (isDisposed) return;
             isDisposed = true;
 
+            if (updateCheckCts != null)
+            {
+                try { updateCheckCts.Cancel(); } catch { }
+            }
+
             try
             {
                 SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
@@ -1119,7 +1257,7 @@ namespace DeskCategory
             {
                 try
                 {
-                    config.DisplayLayouts[currentDisplaySignature ?? "DEFAULT"] = ConfigManager.CaptureLayoutRects(config.Fences);
+                    config.DisplayLayouts[currentDisplaySignature ?? "DEFAULT"] = ConfigManager.CaptureLayoutRects(config.Groups);
                     ConfigManager.Save(config);
                 }
                 catch { }
@@ -1138,7 +1276,7 @@ namespace DeskCategory
                     {
                         IntPtr hwnd = hotkeySource.Handle;
                         Win32Interop.UnregisterHotKey(hwnd, HotkeySearchId);
-                        Win32Interop.UnregisterHotKey(hwnd, HotkeyNewFenceId);
+                        Win32Interop.UnregisterHotKey(hwnd, HotkeyNewGroupId);
                         Win32Interop.UnregisterHotKey(hwnd, HotkeyToggleHideId);
                     }
                     hotkeySource.Dispose();
@@ -1188,7 +1326,7 @@ namespace DeskCategory
                 activeQuickSearch = null;
             }
 
-            foreach (FenceWindow w in windows.ToList())
+            foreach (GroupWindow w in windows.ToList())
             {
                 try { w.Close(); } catch { }
             }

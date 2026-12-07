@@ -170,10 +170,11 @@ namespace DeskCategory
             cfg.Language = Loc.NormalizeLanguageCode(cfg.Language);
             Loc.SetLanguage(cfg.Language);
 
-            if (cfg.Fences == null) cfg.Fences = new List<FenceModel>();
+            if (cfg.Groups == null) cfg.Groups = new List<GroupModel>();
             if (cfg.AutoRules == null || cfg.AutoRules.Count == 0) cfg.AutoRules = CreateDefaultAutoRules();
             if (cfg.Snapshots == null) cfg.Snapshots = new List<LayoutSnapshot>();
-            if (cfg.DisplayLayouts == null) cfg.DisplayLayouts = new Dictionary<string, List<FenceLayoutRect>>(StringComparer.OrdinalIgnoreCase);
+            if (cfg.DisplayLayouts == null) cfg.DisplayLayouts = new Dictionary<string, List<GroupLayoutRect>>(StringComparer.OrdinalIgnoreCase);
+            if (cfg.LastUpdateCheckUtc == null) cfg.LastUpdateCheckUtc = string.Empty;
 
             if (cfg.ConfigVersion < 2)
             {
@@ -181,7 +182,10 @@ namespace DeskCategory
                 {
                     cfg.GlobalOpacity = 0.95;
                 }
-                cfg.ConfigVersion = 2;
+            }
+            if (cfg.ConfigVersion < 3)
+            {
+                cfg.ConfigVersion = 3;
             }
 
             if (string.IsNullOrWhiteSpace(cfg.GlobalHeaderColorHex)) cfg.GlobalHeaderColorHex = "#2B5B9E";
@@ -200,10 +204,10 @@ namespace DeskCategory
             if (cfg.GridSize < 4 || cfg.GridSize > 64) cfg.GridSize = 16;
 
             if (!Enum.IsDefined(typeof(AppThemeMode), cfg.Theme)) cfg.Theme = AppThemeMode.Dark;
-            if (!Enum.IsDefined(typeof(FenceViewMode), cfg.GlobalViewMode)) cfg.GlobalViewMode = FenceViewMode.MediumIcons;
+            if (!Enum.IsDefined(typeof(GroupViewMode), cfg.GlobalViewMode)) cfg.GlobalViewMode = GroupViewMode.MediumIcons;
 
             if (string.IsNullOrWhiteSpace(cfg.QuickSearchHotkey)) cfg.QuickSearchHotkey = "Alt+Space";
-            if (string.IsNullOrWhiteSpace(cfg.NewFenceHotkey)) cfg.NewFenceHotkey = "Ctrl+Alt+N";
+            if (string.IsNullOrWhiteSpace(cfg.NewGroupHotkey)) cfg.NewGroupHotkey = "Ctrl+Alt+N";
             if (string.IsNullOrWhiteSpace(cfg.ToggleHideHotkey)) cfg.ToggleHideHotkey = "Ctrl+Alt+H";
 
             // Sanitize AutoRules
@@ -222,58 +226,65 @@ namespace DeskCategory
             }
             cfg.AutoRules = cleanRules.Count > 0 ? cleanRules : CreateDefaultAutoRules();
 
-            // Sanitize Fences and Items
-            var cleanFences = new List<FenceModel>();
-            foreach (FenceModel fence in cfg.Fences)
+            // Sanitize Groups and Items
+            var cleanGroups = new List<GroupModel>();
+            foreach (GroupModel group in cfg.Groups)
             {
-                if (fence == null) continue;
-                if (string.IsNullOrWhiteSpace(fence.Id)) fence.Id = Guid.NewGuid().ToString("N");
-                if (string.IsNullOrWhiteSpace(fence.Title)) fence.Title = Loc.T("common.unnamed");
-                if (!Enum.IsDefined(typeof(FenceKind), fence.Kind)) fence.Kind = FenceKind.Virtual;
-                if (!Enum.IsDefined(typeof(FenceSortField), fence.SortField)) fence.SortField = FenceSortField.Manual;
+                if (group == null) continue;
+                if (string.IsNullOrWhiteSpace(group.Id)) group.Id = Guid.NewGuid().ToString("N");
+                if (string.IsNullOrWhiteSpace(group.Title)) group.Title = Loc.T("common.unnamed");
+                if (!Enum.IsDefined(typeof(GroupKind), group.Kind)) group.Kind = GroupKind.Virtual;
+                if (!Enum.IsDefined(typeof(GroupSortField), group.SortField)) group.SortField = GroupSortField.Manual;
 
-                if (fence.Kind == FenceKind.FolderPortal)
+                if (group.Kind == GroupKind.LinkedFolder)
                 {
-                    if (!Win32Interop.IsSafeLocalDirectoryPath(fence.PortalPath))
+                    if (!Win32Interop.IsSafeLocalDirectoryPath(group.FolderPath))
                     {
-                        fence.PortalPath = string.Empty;
+                        group.FolderPath = string.Empty;
                     }
                 }
                 else
                 {
-                    fence.PortalPath = string.Empty;
+                    group.FolderPath = string.Empty;
                 }
 
-                if (fence.Style == null) fence.Style = new FenceStyleOverride();
-                if (fence.Style.FontSize.HasValue)
+                if (group.Style == null) group.Style = new GroupStyleOverride();
+                if (group.Style.FontSize.HasValue)
                 {
-                    double fs = fence.Style.FontSize.Value;
-                    if (double.IsNaN(fs) || double.IsInfinity(fs) || fs < 8 || fs > 24) fence.Style.FontSize = 12.0;
+                    double fs = group.Style.FontSize.Value;
+                    if (double.IsNaN(fs) || double.IsInfinity(fs) || fs < 8 || fs > 24) group.Style.FontSize = 12.0;
                 }
-                if (fence.Style.BackgroundOpacity.HasValue)
+                if (group.Style.BackgroundOpacity.HasValue)
                 {
-                    double op = fence.Style.BackgroundOpacity.Value;
-                    if (double.IsNaN(op) || double.IsInfinity(op) || op < 0.15 || op > 1.0) fence.Style.BackgroundOpacity = 0.95;
+                    double op = group.Style.BackgroundOpacity.Value;
+                    if (double.IsNaN(op) || double.IsInfinity(op) || op < 0.15 || op > 1.0) group.Style.BackgroundOpacity = 0.95;
                 }
-                if (fence.Style.ViewMode.HasValue && !Enum.IsDefined(typeof(FenceViewMode), fence.Style.ViewMode.Value))
+                if (group.Style.ViewMode.HasValue && !Enum.IsDefined(typeof(GroupViewMode), group.Style.ViewMode.Value))
                 {
-                    fence.Style.ViewMode = cfg.GlobalViewMode;
-                }
-
-                if (double.IsNaN(fence.Width) || double.IsInfinity(fence.Width) || fence.Width < 160) fence.Width = 300;
-                if (double.IsNaN(fence.ExpandedHeight) || double.IsInfinity(fence.ExpandedHeight) || fence.ExpandedHeight < 120)
-                {
-                    fence.ExpandedHeight = (double.IsNaN(fence.Height) || fence.Height < 140) ? 260 : fence.Height;
-                }
-                if (!fence.IsRolledUp && (double.IsNaN(fence.Height) || double.IsInfinity(fence.Height) || fence.Height < 120))
-                {
-                    fence.Height = fence.ExpandedHeight;
+                    group.Style.ViewMode = cfg.GlobalViewMode;
                 }
 
-                var cleanItems = new List<FenceItemModel>();
-                if (fence.Items != null)
+                if (double.IsNaN(group.Left) || double.IsInfinity(group.Left) || Math.Abs(group.Left) > 65536) group.Left = 60;
+                if (double.IsNaN(group.Top) || double.IsInfinity(group.Top) || Math.Abs(group.Top) > 65536) group.Top = 60;
+                if (double.IsNaN(group.Width) || double.IsInfinity(group.Width) || group.Width < 160 || group.Width > 16384) group.Width = 300;
+                if (double.IsNaN(group.ExpandedHeight) || double.IsInfinity(group.ExpandedHeight) || group.ExpandedHeight < 120 || group.ExpandedHeight > 16384)
                 {
-                    foreach (FenceItemModel item in fence.Items)
+                    bool validH = !double.IsNaN(group.Height) && !double.IsInfinity(group.Height) && group.Height >= 140 && group.Height <= 16384;
+                    group.ExpandedHeight = validH ? group.Height : 260;
+                }
+                if (group.IsRolledUp)
+                {
+                    if (double.IsNaN(group.Height) || double.IsInfinity(group.Height) || group.Height < 24 || group.Height > 16384) group.Height = 36;
+                }
+                else if (double.IsNaN(group.Height) || double.IsInfinity(group.Height) || group.Height < 120 || group.Height > 16384)
+                {
+                    group.Height = group.ExpandedHeight;
+                }
+
+                var cleanItems = new List<GroupItemModel>();
+                if (group.Items != null)
+                {
+                    foreach (GroupItemModel item in group.Items)
                     {
                         if (item == null || string.IsNullOrWhiteSpace(item.TargetPath)) continue;
                         if (!Win32Interop.IsSafeLocalOrShellPath(item.TargetPath)) continue;
@@ -288,10 +299,39 @@ namespace DeskCategory
                         cleanItems.Add(item);
                     }
                 }
-                fence.Items = cleanItems;
-                cleanFences.Add(fence);
+                group.Items = cleanItems;
+                cleanGroups.Add(group);
             }
-            cfg.Fences = cleanFences;
+            cfg.Groups = cleanGroups;
+
+            if (cfg.Snapshots == null) cfg.Snapshots = new List<LayoutSnapshot>();
+            var cleanSnapshots = new List<LayoutSnapshot>();
+            foreach (LayoutSnapshot snap in cfg.Snapshots)
+            {
+                if (snap == null) continue;
+                if (snap.Name == null) snap.Name = string.Empty;
+                if (snap.CreatedAt == null) snap.CreatedAt = string.Empty;
+                if (snap.DisplaySignature == null) snap.DisplaySignature = string.Empty;
+                if (snap.Rects == null) snap.Rects = new List<GroupLayoutRect>();
+                snap.Rects = snap.Rects.Where(r => r != null).ToList();
+                cleanSnapshots.Add(snap);
+            }
+            cfg.Snapshots = cleanSnapshots;
+
+            if (cfg.DisplayLayouts == null) cfg.DisplayLayouts = new Dictionary<string, List<GroupLayoutRect>>(StringComparer.OrdinalIgnoreCase);
+            var layoutKeys = cfg.DisplayLayouts.Keys.ToList();
+            foreach (string lk in layoutKeys)
+            {
+                List<GroupLayoutRect> rects = cfg.DisplayLayouts[lk];
+                if (rects == null)
+                {
+                    cfg.DisplayLayouts[lk] = new List<GroupLayoutRect>();
+                }
+                else
+                {
+                    cfg.DisplayLayouts[lk] = rects.Where(r => r != null).ToList();
+                }
+            }
         }
 
         public static bool Save(AppConfig config)
@@ -387,7 +427,106 @@ namespace DeskCategory
             var serializer = new JavaScriptSerializer();
             serializer.MaxJsonLength = MaxConfigBytes;
             serializer.RecursionLimit = JsonRecursionLimit;
-            return serializer.Deserialize<AppConfig>(json);
+            string normalized = NormalizeLegacyConfigJson(json, serializer);
+            return serializer.Deserialize<AppConfig>(normalized);
+        }
+
+        // Backward-compatible schema migration from pre-v3 config keys (never emitted on save)
+        private static string NormalizeLegacyConfigJson(string json, JavaScriptSerializer serializer)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return json;
+            try
+            {
+                var root = serializer.DeserializeObject(json) as Dictionary<string, object>;
+                if (root == null) return json;
+
+                bool changed = false;
+                changed |= RenameJsonKey(root, "Fences", "Groups");
+                changed |= RenameJsonKey(root, "SnapToFences", "SnapToGroups");
+                changed |= RenameJsonKey(root, "NewFenceHotkey", "NewGroupHotkey");
+
+                object groupsObj;
+                if (root.TryGetValue("Groups", out groupsObj))
+                {
+                    var groupArr = groupsObj as System.Collections.IEnumerable;
+                    if (groupArr != null)
+                    {
+                        foreach (object gItem in groupArr)
+                        {
+                            var gDict = gItem as Dictionary<string, object>;
+                            if (gDict != null)
+                            {
+                                changed |= RenameJsonKey(gDict, "PortalPath", "FolderPath");
+                            }
+                        }
+                    }
+                }
+
+                object snapsObj;
+                if (root.TryGetValue("Snapshots", out snapsObj))
+                {
+                    var snapArr = snapsObj as System.Collections.IEnumerable;
+                    if (snapArr != null)
+                    {
+                        foreach (object sItem in snapArr)
+                        {
+                            var sDict = sItem as Dictionary<string, object>;
+                            object rectsObj;
+                            if (sDict != null && sDict.TryGetValue("Rects", out rectsObj))
+                            {
+                                changed |= MigrateRectArrayKeys(rectsObj);
+                            }
+                        }
+                    }
+                }
+
+                object layoutsObj;
+                if (root.TryGetValue("DisplayLayouts", out layoutsObj))
+                {
+                    var layoutsDict = layoutsObj as Dictionary<string, object>;
+                    if (layoutsDict != null)
+                    {
+                        foreach (var kv in layoutsDict)
+                        {
+                            changed |= MigrateRectArrayKeys(kv.Value);
+                        }
+                    }
+                }
+
+                return changed ? serializer.Serialize(root) : json;
+            }
+            catch
+            {
+                return json;
+            }
+        }
+
+        private static bool MigrateRectArrayKeys(object rectArrayObj)
+        {
+            var arr = rectArrayObj as System.Collections.IEnumerable;
+            if (arr == null) return false;
+            bool changed = false;
+            foreach (object rItem in arr)
+            {
+                var rDict = rItem as Dictionary<string, object>;
+                if (rDict != null)
+                {
+                    changed |= RenameJsonKey(rDict, "FenceId", "GroupId");
+                }
+            }
+            return changed;
+        }
+
+        private static bool RenameJsonKey(Dictionary<string, object> dict, string oldKey, string newKey)
+        {
+            if (dict == null || !dict.ContainsKey(oldKey)) return false;
+            object val = dict[oldKey];
+            dict.Remove(oldKey);
+            if (!dict.ContainsKey(newKey) || dict[newKey] == null)
+            {
+                dict[newKey] = val;
+            }
+            return true;
         }
 
         public static string GetCurrentDisplaySignature()
@@ -410,49 +549,49 @@ namespace DeskCategory
             }
         }
 
-        public static List<FenceLayoutRect> CaptureLayoutRects(IEnumerable<FenceModel> fences)
+        public static List<GroupLayoutRect> CaptureLayoutRects(IEnumerable<GroupModel> groups)
         {
-            var list = new List<FenceLayoutRect>();
-            if (fences == null) return list;
-            foreach (FenceModel f in fences)
+            var list = new List<GroupLayoutRect>();
+            if (groups == null) return list;
+            foreach (GroupModel g in groups)
             {
-                list.Add(new FenceLayoutRect
+                list.Add(new GroupLayoutRect
                 {
-                    FenceId = f.Id,
-                    Left = f.Left,
-                    Top = f.Top,
-                    Width = f.Width,
-                    Height = f.Height,
-                    IsRolledUp = f.IsRolledUp,
-                    ExpandedHeight = f.ExpandedHeight
+                    GroupId = g.Id,
+                    Left = g.Left,
+                    Top = g.Top,
+                    Width = g.Width,
+                    Height = g.Height,
+                    IsRolledUp = g.IsRolledUp,
+                    ExpandedHeight = g.ExpandedHeight
                 });
             }
             return list;
         }
 
-        public static void ApplyLayoutRects(IEnumerable<FenceModel> fences, IEnumerable<FenceLayoutRect> rects)
+        public static void ApplyLayoutRects(IEnumerable<GroupModel> groups, IEnumerable<GroupLayoutRect> rects)
         {
-            if (fences == null || rects == null) return;
+            if (groups == null || rects == null) return;
             var map = rects
-                .Where(r => r != null && !string.IsNullOrEmpty(r.FenceId))
-                .GroupBy(r => r.FenceId)
+                .Where(r => r != null && !string.IsNullOrEmpty(r.GroupId))
+                .GroupBy(r => r.GroupId)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
-            foreach (FenceModel f in fences)
+            foreach (GroupModel g in groups)
             {
-                FenceLayoutRect rect;
-                if (map.TryGetValue(f.Id, out rect))
+                GroupLayoutRect rect;
+                if (map.TryGetValue(g.Id, out rect))
                 {
-                    if (!double.IsNaN(rect.Left) && !double.IsInfinity(rect.Left)) f.Left = rect.Left;
-                    if (!double.IsNaN(rect.Top) && !double.IsInfinity(rect.Top)) f.Top = rect.Top;
-                    if (!double.IsNaN(rect.Width) && !double.IsInfinity(rect.Width)) f.Width = Math.Max(180, rect.Width);
+                    if (!double.IsNaN(rect.Left) && !double.IsInfinity(rect.Left) && Math.Abs(rect.Left) <= 65536) g.Left = rect.Left;
+                    if (!double.IsNaN(rect.Top) && !double.IsInfinity(rect.Top) && Math.Abs(rect.Top) <= 65536) g.Top = rect.Top;
+                    if (!double.IsNaN(rect.Width) && !double.IsInfinity(rect.Width)) g.Width = Math.Max(180, Math.Min(16384, rect.Width));
                     if (!double.IsNaN(rect.ExpandedHeight) && !double.IsInfinity(rect.ExpandedHeight))
                     {
-                        f.ExpandedHeight = Math.Max(140, rect.ExpandedHeight);
+                        g.ExpandedHeight = Math.Max(140, Math.Min(16384, rect.ExpandedHeight));
                     }
-                    f.IsRolledUp = rect.IsRolledUp;
-                    double targetH = (!double.IsNaN(rect.Height) && !double.IsInfinity(rect.Height)) ? rect.Height : f.ExpandedHeight;
-                    f.Height = f.IsRolledUp ? 36 : Math.Max(140, targetH);
+                    g.IsRolledUp = rect.IsRolledUp;
+                    double targetH = (!double.IsNaN(rect.Height) && !double.IsInfinity(rect.Height)) ? Math.Min(16384, rect.Height) : g.ExpandedHeight;
+                    g.Height = g.IsRolledUp ? 36 : Math.Max(140, targetH);
                 }
             }
         }
@@ -600,10 +739,11 @@ namespace DeskCategory
             string fileName = Win32Interop.SafeGetFileName(trimmed);
             if (string.IsNullOrEmpty(fileName)) return desktopPath;
 
+            string subBucket = null;
             try
             {
-                // Do not traverse reparse points on Desktop
-                if ((File.GetAttributes(trimmed) & FileAttributes.ReparsePoint) != 0 && isDir)
+                // Do not traverse reparse points on Desktop (covers OneDrive cloud files & directory junctions)
+                if ((File.GetAttributes(trimmed) & FileAttributes.ReparsePoint) != 0)
                 {
                     return desktopPath;
                 }
@@ -611,7 +751,7 @@ namespace DeskCategory
                 string storageRoot = GetDesktopStorageDirectory();
                 if (!Directory.Exists(storageRoot)) Directory.CreateDirectory(storageRoot);
 
-                string subBucket = Path.Combine(storageRoot, Guid.NewGuid().ToString("N").Substring(0, 8));
+                subBucket = Path.Combine(storageRoot, Guid.NewGuid().ToString("N").Substring(0, 8));
                 Directory.CreateDirectory(subBucket);
 
                 string destPath = Path.Combine(subBucket, fileName);
@@ -628,11 +768,13 @@ namespace DeskCategory
             }
             catch (UnauthorizedAccessException)
             {
+                try { if (!string.IsNullOrEmpty(subBucket) && Directory.Exists(subBucket) && !Directory.EnumerateFileSystemEntries(subBucket).Any()) Directory.Delete(subBucket, false); } catch { }
                 errorMsg = Loc.Tf("cfg.public_desktop_admin", fileName);
                 return desktopPath;
             }
             catch (Exception ex)
             {
+                try { if (!string.IsNullOrEmpty(subBucket) && Directory.Exists(subBucket) && !Directory.EnumerateFileSystemEntries(subBucket).Any()) Directory.Delete(subBucket, false); } catch { }
                 errorMsg = Loc.Tf("cfg.move_failed", fileName, ex.Message);
                 return desktopPath;
             }

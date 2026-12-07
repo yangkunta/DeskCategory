@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -257,16 +258,16 @@ namespace DeskCategory
         }
     }
 
-    public class FenceStyleDialog : Window
+    public class GroupStyleDialog : Window
     {
-        private readonly FenceModel model;
+        private readonly GroupModel model;
         private readonly AppConfig config;
 
         private TextBox txtTitle;
         private RadioButton rbVirtual;
-        private RadioButton rbPortal;
-        private TextBox txtPortalPath;
-        private Button btnBrowsePortal;
+        private RadioButton rbLinkedFolder;
+        private TextBox txtFolderPath;
+        private Button btnBrowseFolder;
 
         private CheckBox chkUseCustom;
         private TextBox txtHeaderColor;
@@ -277,7 +278,7 @@ namespace DeskCategory
         private TextBlock lblFontVal;
         private ComboBox cmbViewMode;
 
-        public FenceStyleDialog(FenceModel model, AppConfig config)
+        public GroupStyleDialog(GroupModel model, AppConfig config)
         {
             this.model = model;
             this.config = config;
@@ -288,6 +289,8 @@ namespace DeskCategory
             SizeToContent = SizeToContent.Height;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             ResizeMode = ResizeMode.NoResize;
+            ImageSource appIcon = Win32Interop.GetAppWindowIcon();
+            if (appIcon != null) Icon = appIcon;
             DialogThemeHelper.ApplyDialogTheme(this, AppThemeMode.Light);
 
             BuildUi();
@@ -312,28 +315,28 @@ namespace DeskCategory
 
             root.Children.Add(new TextBlock { Text = Loc.T("style.label_mode"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
             var modeRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-            rbVirtual = new RadioButton { Content = Loc.T("style.mode_virtual"), IsChecked = model.Kind == FenceKind.Virtual, Foreground = Foreground, Margin = new Thickness(0, 0, 14, 0) };
-            rbPortal = new RadioButton { Content = Loc.T("style.mode_portal"), IsChecked = model.Kind == FenceKind.FolderPortal, Foreground = Foreground };
+            rbVirtual = new RadioButton { Content = Loc.T("style.mode_virtual"), IsChecked = model.Kind == GroupKind.Virtual, Foreground = Foreground, Margin = new Thickness(0, 0, 14, 0) };
+            rbLinkedFolder = new RadioButton { Content = Loc.T("style.mode_folder"), IsChecked = model.Kind == GroupKind.LinkedFolder, Foreground = Foreground };
             modeRow.Children.Add(rbVirtual);
-            modeRow.Children.Add(rbPortal);
+            modeRow.Children.Add(rbLinkedFolder);
             root.Children.Add(modeRow);
 
-            var portalRow = new Grid { Margin = new Thickness(0, 0, 0, 12) };
-            portalRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            portalRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            txtPortalPath = new TextBox { Text = model.PortalPath ?? string.Empty, Padding = new Thickness(6, 4, 6, 4), IsEnabled = rbPortal.IsChecked == true };
-            Grid.SetColumn(txtPortalPath, 0);
-            btnBrowsePortal = DialogThemeHelper.CreateSecondaryButton(Loc.T("common.browse"), AppThemeMode.Light);
-            btnBrowsePortal.Margin = new Thickness(8, 0, 0, 0);
-            btnBrowsePortal.IsEnabled = rbPortal.IsChecked == true;
-            btnBrowsePortal.Click += (s, e) =>
+            var folderRow = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+            folderRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            folderRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            txtFolderPath = new TextBox { Text = model.FolderPath ?? string.Empty, Padding = new Thickness(6, 4, 6, 4), IsEnabled = rbLinkedFolder.IsChecked == true };
+            Grid.SetColumn(txtFolderPath, 0);
+            btnBrowseFolder = DialogThemeHelper.CreateSecondaryButton(Loc.T("common.browse"), AppThemeMode.Light);
+            btnBrowseFolder.Margin = new Thickness(8, 0, 0, 0);
+            btnBrowseFolder.IsEnabled = rbLinkedFolder.IsChecked == true;
+            btnBrowseFolder.Click += (s, e) =>
             {
                 using (var dlg = new System.Windows.Forms.FolderBrowserDialog())
                 {
-                    if (Directory.Exists(txtPortalPath.Text)) dlg.SelectedPath = txtPortalPath.Text;
+                    if (Directory.Exists(txtFolderPath.Text)) dlg.SelectedPath = txtFolderPath.Text;
                     if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
                     {
-                        txtPortalPath.Text = dlg.SelectedPath;
+                        txtFolderPath.Text = dlg.SelectedPath;
                         if (string.IsNullOrWhiteSpace(txtTitle.Text) || txtTitle.Text == Loc.T("common.new_category_default"))
                         {
                             txtTitle.Text = Win32Interop.SafeGetFileName(dlg.SelectedPath);
@@ -341,13 +344,13 @@ namespace DeskCategory
                     }
                 }
             };
-            Grid.SetColumn(btnBrowsePortal, 1);
-            portalRow.Children.Add(txtPortalPath);
-            portalRow.Children.Add(btnBrowsePortal);
-            root.Children.Add(portalRow);
+            Grid.SetColumn(btnBrowseFolder, 1);
+            folderRow.Children.Add(txtFolderPath);
+            folderRow.Children.Add(btnBrowseFolder);
+            root.Children.Add(folderRow);
 
-            rbVirtual.Checked += (s, e) => { txtPortalPath.IsEnabled = false; btnBrowsePortal.IsEnabled = false; };
-            rbPortal.Checked += (s, e) => { txtPortalPath.IsEnabled = true; btnBrowsePortal.IsEnabled = true; };
+            rbVirtual.Checked += (s, e) => { txtFolderPath.IsEnabled = false; btnBrowseFolder.IsEnabled = false; };
+            rbLinkedFolder.Checked += (s, e) => { txtFolderPath.IsEnabled = true; btnBrowseFolder.IsEnabled = true; };
 
             chkUseCustom = new CheckBox
             {
@@ -424,7 +427,7 @@ namespace DeskCategory
             cmbViewMode.Items.Add(Loc.T("view.medium"));
             cmbViewMode.Items.Add(Loc.T("view.small"));
             cmbViewMode.Items.Add(Loc.T("view.compact"));
-            FenceViewMode initVm = (model.Style != null && model.Style.ViewMode.HasValue)
+            GroupViewMode initVm = (model.Style != null && model.Style.ViewMode.HasValue)
                 ? model.Style.ViewMode.Value
                 : config.GlobalViewMode;
             cmbViewMode.SelectedIndex = Math.Max(0, Math.Min(cmbViewMode.Items.Count - 1, (int)initVm));
@@ -459,19 +462,19 @@ namespace DeskCategory
 
         private void BtnOk_Click(object sender, RoutedEventArgs e)
         {
-            string candidatePortal = txtPortalPath.Text.Trim();
-            if (rbPortal.IsChecked == true &&
-                (!Win32Interop.IsSafeLocalDirectoryPath(candidatePortal) || !Directory.Exists(candidatePortal)))
+            string candidateFolder = txtFolderPath.Text.Trim();
+            if (rbLinkedFolder.IsChecked == true &&
+                (!Win32Interop.IsSafeLocalDirectoryPath(candidateFolder) || !Directory.Exists(candidateFolder)))
             {
-                MessageBox.Show(Loc.T("style.invalid_portal"), Loc.T("app.name"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(Loc.T("style.invalid_folder"), Loc.T("app.name"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
             model.Title = string.IsNullOrWhiteSpace(txtTitle.Text) ? Loc.T("common.unnamed") : txtTitle.Text.Trim();
-            model.Kind = rbPortal.IsChecked == true ? FenceKind.FolderPortal : FenceKind.Virtual;
-            model.PortalPath = model.Kind == FenceKind.FolderPortal ? candidatePortal : string.Empty;
+            model.Kind = rbLinkedFolder.IsChecked == true ? GroupKind.LinkedFolder : GroupKind.Virtual;
+            model.FolderPath = model.Kind == GroupKind.LinkedFolder ? candidateFolder : string.Empty;
 
-            if (model.Style == null) model.Style = new FenceStyleOverride();
+            if (model.Style == null) model.Style = new GroupStyleOverride();
             model.Style.UseCustomStyle = chkUseCustom.IsChecked == true;
             if (model.Style.UseCustomStyle)
             {
@@ -479,7 +482,7 @@ namespace DeskCategory
                 model.Style.BodyColorHex = txtBodyColor.Text.Trim();
                 model.Style.BackgroundOpacity = sldOpacity.Value;
                 model.Style.FontSize = sldFontSize.Value;
-                model.Style.ViewMode = (FenceViewMode)Math.Max(0, cmbViewMode.SelectedIndex);
+                model.Style.ViewMode = (GroupViewMode)Math.Max(0, cmbViewMode.SelectedIndex);
             }
 
             DialogResult = true;
@@ -511,6 +514,8 @@ namespace DeskCategory
             SizeToContent = SizeToContent.Height;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             ResizeMode = ResizeMode.NoResize;
+            ImageSource appIcon = Win32Interop.GetAppWindowIcon();
+            if (appIcon != null) Icon = appIcon;
             DialogThemeHelper.ApplyDialogTheme(this, AppThemeMode.Light);
 
             BuildUi(desktopPaths.Count);
@@ -639,6 +644,7 @@ namespace DeskCategory
         private readonly Action<LayoutSnapshot> onRestoreSnapshot;
         private readonly Action<LayoutSnapshot> onDeleteSnapshot;
         private readonly Action onRestoreAllDesktopItems;
+        private readonly Action onCheckUpdates;
 
         // Tab 1
         private ComboBox cmbLanguage;
@@ -647,8 +653,9 @@ namespace DeskCategory
         private CheckBox chkRestoreOnExit;
         private CheckBox chkLockLayout;
         private CheckBox chkSnapGrid;
-        private CheckBox chkSnapFences;
+        private CheckBox chkSnapGroups;
         private CheckBox chkMonitorDesktop;
+        private CheckBox chkAutoCheckUpdates;
 
         // Tab 2
         private RadioButton rbDark;
@@ -667,7 +674,7 @@ namespace DeskCategory
         private CheckBox chkDblClickToggle;
         private CheckBox chkDragCreate;
         private ComboBox cmbSearchHotkey;
-        private TextBox txtNewFenceHotkey;
+        private TextBox txtNewGroupHotkey;
         private TextBox txtToggleHotkey;
 
         // Tab 4
@@ -693,7 +700,8 @@ namespace DeskCategory
             Func<string, bool> onCreateSnapshot,
             Action<LayoutSnapshot> onRestoreSnapshot,
             Action<LayoutSnapshot> onDeleteSnapshot,
-            Action onRestoreAllDesktopItems)
+            Action onRestoreAllDesktopItems,
+            Action onCheckUpdates)
         {
             this.config = config;
             this.onApplySettings = onApplySettings;
@@ -703,12 +711,15 @@ namespace DeskCategory
             this.onRestoreSnapshot = onRestoreSnapshot;
             this.onDeleteSnapshot = onDeleteSnapshot;
             this.onRestoreAllDesktopItems = onRestoreAllDesktopItems;
+            this.onCheckUpdates = onCheckUpdates;
 
             Title = Loc.T("settings.title");
             Width = 660;
-            Height = 600;
+            Height = 650;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             ResizeMode = ResizeMode.NoResize;
+            ImageSource appIcon = Win32Interop.GetAppWindowIcon();
+            if (appIcon != null) Icon = appIcon;
             DialogThemeHelper.ApplyDialogTheme(this, AppThemeMode.Light);
 
             BuildUi();
@@ -791,12 +802,20 @@ namespace DeskCategory
 
             chkLockLayout = new CheckBox { Content = Loc.T("settings.lock_layout"), IsChecked = config.LockLayout, Foreground = Foreground, Margin = new Thickness(0, 0, 0, 10) };
             chkSnapGrid = new CheckBox { Content = Loc.Tf("settings.snap_grid", config.GridSize), IsChecked = config.SnapToGrid, Foreground = Foreground, Margin = new Thickness(0, 0, 0, 10) };
-            chkSnapFences = new CheckBox { Content = Loc.T("settings.snap_fences"), IsChecked = config.SnapToFences, Foreground = Foreground, Margin = new Thickness(0, 0, 0, 14) };
+            chkSnapGroups = new CheckBox { Content = Loc.T("settings.snap_groups"), IsChecked = config.SnapToGroups, Foreground = Foreground, Margin = new Thickness(0, 0, 0, 14) };
 
             chkMonitorDesktop = new CheckBox
             {
                 Content = Loc.T("settings.monitor_desktop"),
                 IsChecked = config.MonitorDesktopNewFiles,
+                Foreground = Foreground,
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+
+            chkAutoCheckUpdates = new CheckBox
+            {
+                Content = Loc.T("settings.auto_check_updates"),
+                IsChecked = config.AutoCheckUpdates,
                 Foreground = Foreground,
                 Margin = new Thickness(0, 0, 0, 10)
             };
@@ -807,9 +826,47 @@ namespace DeskCategory
             p.Children.Add(new Separator { Margin = new Thickness(0, 4, 0, 12) });
             p.Children.Add(chkLockLayout);
             p.Children.Add(chkSnapGrid);
-            p.Children.Add(chkSnapFences);
+            p.Children.Add(chkSnapGroups);
             p.Children.Add(new Separator { Margin = new Thickness(0, 4, 0, 12) });
             p.Children.Add(chkMonitorDesktop);
+            p.Children.Add(chkAutoCheckUpdates);
+
+            p.Children.Add(new Separator { Margin = new Thickness(0, 4, 0, 12) });
+            var actionRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var btnShortcut = DialogThemeHelper.CreateSecondaryButton(Loc.T("settings.create_shortcut"), AppThemeMode.Light);
+            btnShortcut.Margin = new Thickness(0, 0, 10, 0);
+            btnShortcut.ToolTip = Loc.T("settings.create_shortcut_hint");
+            btnShortcut.Click += (s, e) =>
+            {
+                string scPath;
+                string scErr;
+                if (Win32Interop.CreateDesktopShortcut(out scPath, out scErr))
+                {
+                    MessageBox.Show(Loc.Tf("settings.shortcut_created", scPath), Loc.T("app.name"), MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                else
+                {
+                    MessageBox.Show(Loc.Tf("settings.shortcut_failed", scErr), Loc.T("app.name"), MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+            };
+            actionRow.Children.Add(btnShortcut);
+
+            var btnCheckUpdates = DialogThemeHelper.CreateSecondaryButton(Loc.T("settings.check_updates_btn"), AppThemeMode.Light);
+            btnCheckUpdates.Margin = new Thickness(0, 0, 12, 0);
+            btnCheckUpdates.Click += (s, e) =>
+            {
+                if (onCheckUpdates != null) onCheckUpdates();
+            };
+            actionRow.Children.Add(btnCheckUpdates);
+
+            actionRow.Children.Add(new TextBlock
+            {
+                Text = Loc.Tf("settings.version_fmt", BuildInfo.Version, BuildInfo.ReleaseDate),
+                VerticalAlignment = VerticalAlignment.Center,
+                Opacity = 0.78,
+                TextWrapping = TextWrapping.Wrap
+            });
+            p.Children.Add(actionRow);
 
             tab.Content = p;
             return tab;
@@ -926,8 +983,8 @@ namespace DeskCategory
             p.Children.Add(cmbSearchHotkey);
 
             p.Children.Add(new TextBlock { Text = Loc.T("settings.hotkey_new"), Margin = new Thickness(0, 0, 0, 4) });
-            txtNewFenceHotkey = new TextBox { Text = config.NewFenceHotkey, Width = 220, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(6, 3, 6, 3), Margin = new Thickness(0, 0, 0, 10) };
-            p.Children.Add(txtNewFenceHotkey);
+            txtNewGroupHotkey = new TextBox { Text = config.NewGroupHotkey, Width = 220, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(6, 3, 6, 3), Margin = new Thickness(0, 0, 0, 10) };
+            p.Children.Add(txtNewGroupHotkey);
 
             p.Children.Add(new TextBlock { Text = Loc.T("settings.hotkey_toggle"), Margin = new Thickness(0, 0, 0, 4) });
             txtToggleHotkey = new TextBox { Text = config.ToggleHideHotkey, Width = 220, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(6, 3, 6, 3) };
@@ -1151,8 +1208,10 @@ namespace DeskCategory
         private void RefreshSnapshotsList()
         {
             lstSnapshots.Items.Clear();
+            if (config.Snapshots == null) return;
             foreach (LayoutSnapshot s in config.Snapshots)
             {
+                if (s == null) continue;
                 lstSnapshots.Items.Add(Loc.Tf("settings.snap_item_fmt",
                     s.Name, s.CreatedAt, s.Rects != null ? s.Rects.Count : 0, s.DisplaySignature));
             }
@@ -1174,8 +1233,9 @@ namespace DeskCategory
             config.RestoreDesktopIconsOnExit = chkRestoreOnExit.IsChecked == true;
             config.LockLayout = chkLockLayout.IsChecked == true;
             config.SnapToGrid = chkSnapGrid.IsChecked == true;
-            config.SnapToFences = chkSnapFences.IsChecked == true;
+            config.SnapToGroups = chkSnapGroups.IsChecked == true;
             config.MonitorDesktopNewFiles = chkMonitorDesktop.IsChecked == true;
+            config.AutoCheckUpdates = chkAutoCheckUpdates.IsChecked == true;
 
             config.Theme = rbLight.IsChecked == true ? AppThemeMode.Light : AppThemeMode.Dark;
             config.EnableBlur = chkEnableBlur.IsChecked == true;
@@ -1183,13 +1243,13 @@ namespace DeskCategory
             config.GlobalBodyColorHex = string.IsNullOrWhiteSpace(txtGlobalBodyColor.Text) ? "#181C26" : txtGlobalBodyColor.Text.Trim();
             config.GlobalOpacity = sldGlobalOpacity.Value;
             config.GlobalFontSize = sldGlobalFont.Value;
-            config.GlobalViewMode = (FenceViewMode)Math.Max(0, cmbGlobalView.SelectedIndex);
+            config.GlobalViewMode = (GroupViewMode)Math.Max(0, cmbGlobalView.SelectedIndex);
 
             config.EnableHoverUnroll = chkHoverUnroll.IsChecked == true;
             config.EnableDesktopDoubleClickToggle = chkDblClickToggle.IsChecked == true;
             config.EnableDesktopDragCreate = chkDragCreate.IsChecked == true;
             config.QuickSearchHotkey = cmbSearchHotkey.SelectedItem as string ?? "Alt+Space";
-            config.NewFenceHotkey = string.IsNullOrWhiteSpace(txtNewFenceHotkey.Text) ? "Ctrl+Alt+N" : txtNewFenceHotkey.Text.Trim();
+            config.NewGroupHotkey = string.IsNullOrWhiteSpace(txtNewGroupHotkey.Text) ? "Ctrl+Alt+N" : txtNewGroupHotkey.Text.Trim();
             config.ToggleHideHotkey = string.IsNullOrWhiteSpace(txtToggleHotkey.Text) ? "Ctrl+Alt+H" : txtToggleHotkey.Text.Trim();
 
             if (applyImmediately && onApplySettings != null)
@@ -1201,7 +1261,7 @@ namespace DeskCategory
 
     public class SearchResultEntry
     {
-        public string FenceTitle { get; set; }
+        public string GroupTitle { get; set; }
         public string DisplayName { get; set; }
         public string TargetPath { get; set; }
     }
@@ -1232,6 +1292,8 @@ namespace DeskCategory
             ShowInTaskbar = false;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             ResizeMode = ResizeMode.NoResize;
+            ImageSource appIcon = Win32Interop.GetAppWindowIcon();
+            if (appIcon != null) Icon = appIcon;
 
             BuildUi();
 
@@ -1344,7 +1406,7 @@ namespace DeskCategory
                 matches = matches.Where(it =>
                     (!string.IsNullOrEmpty(it.DisplayName) && it.DisplayName.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0) ||
                     (!string.IsNullOrEmpty(it.TargetPath) && it.TargetPath.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0) ||
-                    (!string.IsNullOrEmpty(it.FenceTitle) && it.FenceTitle.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0));
+                    (!string.IsNullOrEmpty(it.GroupTitle) && it.GroupTitle.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0));
             }
 
             List<SearchResultEntry> list = matches.Take(35).ToList();
@@ -1366,7 +1428,7 @@ namespace DeskCategory
 
                 var badge = new TextBlock
                 {
-                    Text = "[" + entry.FenceTitle + "]",
+                    Text = "[" + entry.GroupTitle + "]",
                     FontSize = 11.5,
                     VerticalAlignment = VerticalAlignment.Center,
                     Foreground = new SolidColorBrush(Color.FromRgb(96, 165, 250)),
@@ -1479,10 +1541,12 @@ namespace DeskCategory
             this.onSave = onSave;
 
             Title = Loc.T("help.title");
-            Width = 600;
+            Width = 640;
             Height = 560;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             ResizeMode = ResizeMode.NoResize;
+            ImageSource appIcon = Win32Interop.GetAppWindowIcon();
+            if (appIcon != null) Icon = appIcon;
             DialogThemeHelper.ApplyDialogTheme(this, AppThemeMode.Light);
 
             BuildUi();
@@ -1498,9 +1562,10 @@ namespace DeskCategory
             var headerPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
             headerPanel.Children.Add(new TextBlock
             {
-                Text = Loc.T("help.heading"),
+                Text = Loc.T("help.heading") + "  v" + BuildInfo.Version + "  " + BuildInfo.ReleaseDate,
                 FontSize = 17,
                 FontWeight = FontWeights.Bold,
+                TextWrapping = TextWrapping.Wrap,
                 Foreground = new SolidColorBrush(Color.FromRgb(30, 58, 138))
             });
             headerPanel.Children.Add(new TextBlock
@@ -1587,6 +1652,201 @@ namespace DeskCategory
             });
             card.Child = stack;
             parent.Children.Add(card);
+        }
+    }
+
+    public class UpdateDialog : Window
+    {
+        private readonly UpdateReleaseInfo releaseInfo;
+        private readonly Action<string> onLaunchInstaller;
+
+        private ProgressBar progressBar;
+        private TextBlock lblStatus;
+        private Button btnInstall;
+        private Button btnOpenPage;
+        private Button btnLater;
+        private CancellationTokenSource downloadCts;
+        private bool isDownloading = false;
+        private bool isClosing = false;
+
+        public UpdateDialog(UpdateReleaseInfo releaseInfo, Action<string> onLaunchInstaller)
+        {
+            this.releaseInfo = releaseInfo;
+            this.onLaunchInstaller = onLaunchInstaller;
+
+            Title = Loc.T("update.title");
+            Width = 540;
+            Height = 420;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            ResizeMode = ResizeMode.NoResize;
+            ImageSource appIcon = Win32Interop.GetAppWindowIcon();
+            if (appIcon != null) Icon = appIcon;
+            DialogThemeHelper.ApplyDialogTheme(this, AppThemeMode.Light);
+
+            BuildUi();
+            Closing += (s, e) =>
+            {
+                isClosing = true;
+                if (downloadCts != null)
+                {
+                    try { downloadCts.Cancel(); } catch { }
+                }
+            };
+        }
+
+        private void BuildUi()
+        {
+            var outer = new Grid { Margin = new Thickness(18) };
+            outer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            outer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            outer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            var header = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+            header.Children.Add(new TextBlock
+            {
+                Text = Loc.Tf("update.available_heading", releaseInfo.Version),
+                FontSize = 17,
+                FontWeight = FontWeights.Bold,
+                Foreground = new SolidColorBrush(Color.FromRgb(30, 58, 138))
+            });
+            header.Children.Add(new TextBlock
+            {
+                Text = Loc.Tf("update.version_fmt", BuildInfo.Version, releaseInfo.Version),
+                FontSize = 12.5,
+                Opacity = 0.85,
+                Margin = new Thickness(0, 4, 0, 6)
+            });
+            header.Children.Add(new TextBlock
+            {
+                Text = Loc.T("update.notes_label"),
+                FontWeight = FontWeights.SemiBold
+            });
+            Grid.SetRow(header, 0);
+            outer.Children.Add(header);
+
+            string notes = string.IsNullOrWhiteSpace(releaseInfo.ReleaseNotes)
+                ? Loc.T("update.notes_empty")
+                : releaseInfo.ReleaseNotes.Trim();
+            var txtNotes = new TextBox
+            {
+                Text = notes,
+                IsReadOnly = true,
+                AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Background = Brushes.White,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(10),
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+            Grid.SetRow(txtNotes, 1);
+            outer.Children.Add(txtNotes);
+
+            var statusPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+            progressBar = new ProgressBar
+            {
+                Minimum = 0,
+                Maximum = 100,
+                Height = 10,
+                Visibility = Visibility.Collapsed,
+                Margin = new Thickness(0, 0, 0, 4)
+            };
+            lblStatus = new TextBlock
+            {
+                Text = string.IsNullOrEmpty(releaseInfo.MsiDownloadUrl) ? Loc.T("update.no_msi_hint") : string.Empty,
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = new SolidColorBrush(Color.FromRgb(51, 65, 85))
+            };
+            statusPanel.Children.Add(progressBar);
+            statusPanel.Children.Add(lblStatus);
+            Grid.SetRow(statusPanel, 2);
+            outer.Children.Add(statusPanel);
+
+            var btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            btnInstall = DialogThemeHelper.CreatePrimaryButton(Loc.T("update.btn_install"));
+            btnInstall.Margin = new Thickness(0, 0, 8, 0);
+            btnInstall.IsEnabled = !string.IsNullOrEmpty(releaseInfo.MsiDownloadUrl);
+            btnInstall.Click += OnInstallClick;
+
+            btnOpenPage = DialogThemeHelper.CreateSecondaryButton(Loc.T("update.btn_open_page"), AppThemeMode.Light);
+            btnOpenPage.Margin = new Thickness(0, 0, 8, 0);
+            btnOpenPage.Click += (s, e) =>
+            {
+                try { UpdateService.OpenReleasePageSafe(releaseInfo.HtmlUrl); } catch { }
+            };
+
+            btnLater = DialogThemeHelper.CreateSecondaryButton(Loc.T("update.btn_later"), AppThemeMode.Light);
+            btnLater.IsCancel = true;
+            btnLater.Click += (s, e) => Close();
+
+            btnRow.Children.Add(btnInstall);
+            btnRow.Children.Add(btnOpenPage);
+            btnRow.Children.Add(btnLater);
+            Grid.SetRow(btnRow, 3);
+            outer.Children.Add(btnRow);
+
+            Content = outer;
+        }
+
+        private async void OnInstallClick(object sender, RoutedEventArgs e)
+        {
+            if (isDownloading) return;
+            isDownloading = true;
+            btnInstall.IsEnabled = false;
+            progressBar.Visibility = Visibility.Visible;
+            progressBar.Value = 0;
+
+            var cts = new CancellationTokenSource();
+            downloadCts = cts;
+            try
+            {
+                string msiPath = await UpdateService.DownloadAndVerifyMsiAsync(
+                    releaseInfo,
+                    pct => Dispatcher.BeginInvoke((Action)(() =>
+                    {
+                        if (!isClosing && !cts.IsCancellationRequested && !Dispatcher.HasShutdownStarted) progressBar.Value = pct;
+                    })),
+                    msg => Dispatcher.BeginInvoke((Action)(() =>
+                    {
+                        if (!isClosing && !cts.IsCancellationRequested && !Dispatcher.HasShutdownStarted) lblStatus.Text = msg;
+                    })),
+                    cts.Token);
+
+                if (isClosing || cts.IsCancellationRequested) return;
+                lblStatus.Text = Loc.T("update.launching");
+                progressBar.Value = 100;
+                if (ReferenceEquals(downloadCts, cts))
+                {
+                    downloadCts = null;
+                }
+                Close();
+                if (onLaunchInstaller != null) onLaunchInstaller(msiPath);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                if (!cts.IsCancellationRequested)
+                {
+                    lblStatus.Text = Loc.Tf("update.download_failed", ex.Message);
+                    MessageBox.Show(Loc.Tf("update.download_failed", ex.Message), Loc.T("app.name"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                    btnInstall.IsEnabled = !string.IsNullOrEmpty(releaseInfo.MsiDownloadUrl);
+                    progressBar.Visibility = Visibility.Collapsed;
+                }
+            }
+            finally
+            {
+                isDownloading = false;
+                if (ReferenceEquals(downloadCts, cts))
+                {
+                    downloadCts = null;
+                }
+                cts.Dispose();
+            }
         }
     }
 }

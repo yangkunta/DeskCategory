@@ -1,0 +1,89 @@
+name: Build and Release DeskCategory
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.0.0)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version and sync Version.txt
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $ver = (Get-Content Version.txt -Raw).Trim()
+          if ($env:EVENT_NAME -eq 'workflow_dispatch' -and -not [string]::IsNullOrWhiteSpace($env:INPUT_VERSION)) {
+            $ver = $env:INPUT_VERSION.Trim().TrimStart('v')
+          } elseif ($env:REF_TYPE -eq 'tag') {
+            $ver = $env:REF_NAME.Trim().TrimStart('v')
+          }
+          if ($ver -notmatch '^\d+\.\d+\.\d+$') {
+            throw "Invalid semantic version: '$ver' (expected X.Y.Z)"
+          }
+          Set-Content -Path Version.txt -Value $ver -NoNewline -Encoding UTF8
+          "APP_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Build DeskCategory.exe
+        shell: cmd
+        run: Build.bat
+
+      - name: Install WiX Toolset v5
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.*
+          wix extension add -g WixToolset.Util.wixext/5.*
+
+      - name: Build Per-User MSI Installer and Portable ZIP
+        shell: pwsh
+        run: |
+          $ver = $env:APP_VERSION
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+
+          $msiOut = "dist\DeskCategory-$ver-x64.msi"
+          wix build Installer\DeskCategory.wxs `
+            -arch x64 `
+            -ext WixToolset.Util.wixext `
+            -d ProductVersion=$ver `
+            -o $msiOut
+
+          $stageDir = "dist\portable"
+          New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
+          Copy-Item DeskCategory.exe, DeskCategory.exe.config, LICENSE, README.md $stageDir
+          $zipOut = "dist\DeskCategory-$ver-x64-portable.zip"
+          Compress-Archive -Path "$stageDir\*" -DestinationPath $zipOut -Force
+          Remove-Item $stageDir -Recurse -Force
+
+          $files = Get-Item $msiOut, $zipOut
+          $lines = foreach ($f in $files) {
+            $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($f.Name)"
+          }
+          [System.IO.File]::WriteAllLines((Resolve-Path dist).Path + "\SHA256SUMS.txt", $lines, (New-Object System.Text.UTF8Encoding($false)))
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/DeskCategory-*.msi
+            dist/DeskCategory-*-portable.zip
+            dist/SHA256SUMS.txt

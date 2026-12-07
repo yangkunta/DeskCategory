@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="DeskCategory"
+           Manufacturer="DeskCategory Contributors"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="7E5B4C9A-3D21-4F8B-A61E-9C4D82F1B503"
+           Scope="perUser"
+           Language="1033"
+           Codepage="65001">
+
+    <SummaryInformation Description="DeskCategory Desktop Organizer Installer" />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed."
+                  AllowSameVersionUpgrades="yes" />
+
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="AppIcon.exe" SourceFile="..\DeskCategory.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.exe" />
+
+    <util:CloseApplication Id="CloseDeskCategory"
+                           Target="DeskCategory.exe"
+                           CloseMessage="yes"
+                           EndSessionMessage="yes"
+                           Timeout="5"
+                           RebootPrompt="no"
+                           TerminateProcess="1" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="UserProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="DeskCategory" />
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppStartMenuFolder" Name="DeskCategory" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder" />
+
+    <Feature Id="MainFeature" Title="DeskCategory" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="StartMenuShortcutCompZhTw" />
+      <ComponentRef Id="StartMenuShortcutCompEnUs" />
+      <ComponentRef Id="DesktopShortcutCompZhTw" />
+      <ComponentRef Id="DesktopShortcutCompEnUs" />
+    </Feature>
+
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Component Id="MainExeComp" Guid="B8F14E21-6C9A-4E7D-9B22-1F4D8C7A1001">
+        <File Id="DeskCategoryExe" Source="..\DeskCategory.exe" />
+        <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\DeskCategory\Installer"
+                       Name="MainExeInstalled"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+      <Component Id="ExeConfigComp" Guid="B8F14E21-6C9A-4E7D-9B22-1F4D8C7A1002">
+        <File Id="DeskCategoryExeConfig" Source="..\DeskCategory.exe.config" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\DeskCategory\Installer"
+                       Name="ExeConfigInstalled"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+      <Component Id="LicenseComp" Guid="B8F14E21-6C9A-4E7D-9B22-1F4D8C7A1003">
+        <File Id="LicenseFile" Source="..\LICENSE" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\DeskCategory\Installer"
+                       Name="LicenseInstalled"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Component Id="StartMenuShortcutCompZhTw"
+               Directory="AppStartMenuFolder"
+               Guid="B8F14E21-6C9A-4E7D-9B22-1F4D8C7A1004"
+               Condition="UserLanguageID = 1028 OR UserLanguageID = 3076 OR UserLanguageID = 5124 OR SystemLanguageID = 1028 OR SystemLanguageID = 3076 OR SystemLanguageID = 5124">
+      <Shortcut Id="StartMenuShortcutZhTw"
+                Name="桌面分類"
+                Description="DeskCategory Desktop Organizer"
+                Target="[INSTALLFOLDER]DeskCategory.exe"
+                WorkingDirectory="INSTALLFOLDER"
+                Icon="AppIcon.exe" />
+      <RemoveFolder Id="RemoveStartMenuFolderZhTw" On="uninstall" />
+      <RegistryValue Root="HKCU"
+                     Key="Software\DeskCategory\Installer"
+                     Name="StartMenuShortcutZhTw"
+                     Type="integer"
+                     Value="1"
+                     KeyPath="yes" />
+    </Component>
+
+    <Component Id="StartMenuShortcutCompEnUs"
+               Directory="AppStartMenuFolder"
+               Guid="B8F14E21-6C9A-4E7D-9B22-1F4D8C7A1006"
+               Condition="NOT (UserLanguageID = 1028 OR UserLanguageID = 3076 OR UserLanguageID = 5124 OR SystemLanguageID = 1028 OR SystemLanguageID = 3076 OR SystemLanguageID = 5124)">
+      <Shortcut Id="StartMenuShortcutEnUs"
+                Name="DeskCategory"
+                Description="DeskCategory Desktop Organizer"
+                Target="[INSTALLFOLDER]DeskCategory.exe"
+                WorkingDirectory="INSTALLFOLDER"
+                Icon="AppIcon.exe" />
+      <RemoveFolder Id="RemoveStartMenuFolderEnUs" On="uninstall" />
+      <RegistryValue Root="HKCU"
+                     Key="Software\DeskCategory\Installer"
+                     Name="StartMenuShortcutEnUs"
+                     Type="integer"
+                     Value="1"
+                     KeyPath="yes" />
+    </Component>
+
+    <Component Id="DesktopShortcutCompZhTw"
+               Directory="DesktopFolder"
+               Guid="B8F14E21-6C9A-4E7D-9B22-1F4D8C7A1005"
+               Condition="UserLanguageID = 1028 OR UserLanguageID = 3076 OR UserLanguageID = 5124 OR SystemLanguageID = 1028 OR SystemLanguageID = 3076 OR SystemLanguageID = 5124">
+      <Shortcut Id="DesktopShortcutZhTw"
+                Name="桌面分類"
+                Description="DeskCategory Desktop Organizer"
+                Target="[INSTALLFOLDER]DeskCategory.exe"
+                WorkingDirectory="INSTALLFOLDER"
+                Icon="AppIcon.exe" />
+      <RegistryValue Root="HKCU"
+                     Key="Software\DeskCategory\Installer"
+                     Name="DesktopShortcutZhTw"
+                     Type="integer"
+                     Value="1"
+                     KeyPath="yes" />
+    </Component>
+
+    <Component Id="DesktopShortcutCompEnUs"
+               Directory="DesktopFolder"
+               Guid="B8F14E21-6C9A-4E7D-9B22-1F4D8C7A1007"
+               Condition="NOT (UserLanguageID = 1028 OR UserLanguageID = 3076 OR UserLanguageID = 5124 OR SystemLanguageID = 1028 OR SystemLanguageID = 3076 OR SystemLanguageID = 5124)">
+      <Shortcut Id="DesktopShortcutEnUs"
+                Name="DeskCategory"
+                Description="DeskCategory Desktop Organizer"
+                Target="[INSTALLFOLDER]DeskCategory.exe"
+                WorkingDirectory="INSTALLFOLDER"
+                Icon="AppIcon.exe" />
+      <RegistryValue Root="HKCU"
+                     Key="Software\DeskCategory\Installer"
+                     Name="DesktopShortcutEnUs"
+                     Type="integer"
+                     Value="1"
+                     KeyPath="yes" />
+    </Component>
+  </Package>
+</Wix>

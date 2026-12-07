@@ -13,7 +13,8 @@ namespace DeskCategory
     public class App : Application
     {
         private static Mutex singleInstanceMutex;
-        private FenceManager manager;
+        private static int unhandledCrashGuard = 0;
+        private GroupManager manager;
 
         [STAThread]
         public static int Main(string[] args)
@@ -47,6 +48,11 @@ namespace DeskCategory
 
                 app.DispatcherUnhandledException += (s, e) =>
                 {
+                    if (Interlocked.Exchange(ref unhandledCrashGuard, 1) != 0)
+                    {
+                        e.Handled = true;
+                        return;
+                    }
                     string logPath = WriteCrashLog(e.Exception);
                     if (app.manager != null) app.manager.EmergencyRestoreOnCrash();
                     e.Handled = true;
@@ -68,7 +74,7 @@ namespace DeskCategory
 
                 app.Startup += (s, e) =>
                 {
-                    app.manager = new FenceManager(app);
+                    app.manager = new GroupManager(app);
                     app.manager.Start();
                 };
                 app.Exit += (s, e) =>
@@ -173,16 +179,16 @@ namespace DeskCategory
                 AutoRules = ConfigManager.CreateDefaultAutoRules()
             };
 
-            var virtualModel = new FenceModel
+            var virtualModel = new GroupModel
             {
                 Title = langCode == "en-US" ? "Apps & System Tools" : "常用程式與系統工具",
-                Kind = FenceKind.Virtual,
+                Kind = GroupKind.Virtual,
                 Left = -3000,
                 Top = -3000,
                 Width = 360,
                 Height = 270,
                 ExpandedHeight = 270,
-                Style = new FenceStyleOverride
+                Style = new GroupStyleOverride
                 {
                     UseCustomStyle = true,
                     HeaderColorHex = "#2563EB",
@@ -192,19 +198,19 @@ namespace DeskCategory
             };
             foreach (string p in samplePaths)
             {
-                virtualModel.Items.Add(new FenceItemModel
+                virtualModel.Items.Add(new GroupItemModel
                 {
                     TargetPath = p,
                     DisplayName = Win32Interop.GetCleanDisplayName(p)
                 });
             }
 
-            var wFence = new FenceWindow(virtualModel, cfg, null, true);
-            wFence.Show();
-            RenderWindowToPng(wFence, Path.Combine(outDir, prefix + "_fence_virtual.png"));
-            wFence.Close();
+            var wGroup = new GroupWindow(virtualModel, cfg, null, true);
+            wGroup.Show();
+            RenderWindowToPng(wGroup, Path.Combine(outDir, prefix + "_group_virtual.png"));
+            wGroup.Close();
 
-            var settings = new SettingsWindow(cfg, null, null, null, null, null, null, null);
+            var settings = new SettingsWindow(cfg, null, null, null, null, null, null, null, null);
             settings.WindowStartupLocation = WindowStartupLocation.Manual;
             settings.Left = -3000;
             settings.Top = -3000;

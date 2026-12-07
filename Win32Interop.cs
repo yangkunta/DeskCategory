@@ -2,8 +2,10 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
@@ -384,6 +386,10 @@ namespace DeskCategory
         [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         private static extern bool ShellExecuteEx(ref SHELLEXECUTEINFO lpExecInfo);
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        private static extern uint ExtractIconEx(string lpszFile, int nIconIndex, IntPtr[] phiconLarge, IntPtr[] phiconSmall, uint nIcons);
 
         private const uint SEE_MASK_INVOKEIDLIST = 0x0000000C;
 
@@ -1000,11 +1006,17 @@ namespace DeskCategory
             {
                 string t = path.Trim();
                 if (t.StartsWith(@"\\", StringComparison.Ordinal)) return false;
+                if (t.IndexOfAny(Path.GetInvalidPathChars()) >= 0) return false;
+                if (t.Length > 2 && t.IndexOf(':', 2) >= 0) return false; // Block NTFS ADS
                 Uri u;
                 if (Uri.TryCreate(t, UriKind.Absolute, out u) && (u.IsUnc || !u.IsFile)) return false;
                 if (!Path.IsPathRooted(t)) return false;
                 string root = Path.GetPathRoot(t);
-                return !string.IsNullOrEmpty(root) && root.Length >= 2 && root[1] == ':';
+                return !string.IsNullOrEmpty(root) &&
+                       root.Length >= 3 &&
+                       char.IsLetter(root[0]) &&
+                       root[1] == ':' &&
+                       (root[2] == '\\' || root[2] == '/');
             }
             catch
             {
@@ -1355,17 +1367,18 @@ namespace DeskCategory
         public static void OpenItem(string path, bool asAdmin)
         {
             if (string.IsNullOrWhiteSpace(path)) return;
-            if (!IsSafeLocalOrShellPath(path))
+            string trimmed = path.Trim();
+            if (!IsSafeLocalOrShellPath(trimmed))
             {
-                throw new UnauthorizedAccessException(Loc.Tf("cfg.unsafe_path_blocked", path));
+                throw new UnauthorizedAccessException(Loc.Tf("cfg.unsafe_path_blocked", trimmed));
             }
 
-            if (IsShellClsidPath(path))
+            if (IsShellClsidPath(trimmed))
             {
                 var psiExp = new ProcessStartInfo
                 {
                     FileName = GetSystemExplorerPath(),
-                    Arguments = "\"" + path.Trim() + "\"",
+                    Arguments = "\"" + trimmed + "\"",
                     UseShellExecute = true
                 };
                 using (Process p = Process.Start(psiExp)) { }
@@ -1374,9 +1387,17 @@ namespace DeskCategory
 
             var psi = new ProcessStartInfo
             {
-                FileName = path,
+                FileName = trimmed,
                 UseShellExecute = true
             };
+            if (File.Exists(trimmed))
+            {
+                string workDir = SafeGetDirectoryName(trimmed);
+                if (!string.IsNullOrEmpty(workDir) && Directory.Exists(workDir))
+                {
+                    psi.WorkingDirectory = workDir;
+                }
+            }
             if (asAdmin)
             {
                 psi.Verb = "runas";
@@ -1386,19 +1407,24 @@ namespace DeskCategory
 
         public static void OpenFileLocation(string path)
         {
-            if (string.IsNullOrWhiteSpace(path) || !IsSafeLocalDirectoryPath(path)) return;
+            if (string.IsNullOrWhiteSpace(path)) return;
+            string trimmed = path.Trim();
+            if (!IsSafeLocalDirectoryPath(trimmed)) return;
             string explorerExe = GetSystemExplorerPath();
 
-            if (File.Exists(path) || Directory.Exists(path))
+            if (File.Exists(trimmed) || Directory.Exists(trimmed))
             {
-                using (Process p = Process.Start(explorerExe, string.Format("/select,\"{0}\"", path))) { }
+                using (Process p = Process.Start(explorerExe, string.Format("/select,\"{0}\"", trimmed))) { }
             }
             else
             {
-                string dir = SafeGetDirectoryName(path);
+                string dir = SafeGetDirectoryName(trimmed);
                 if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
                 {
-                    using (Process p = Process.Start(explorerExe, string.Format("\"{0}\"", dir))) { }
+                    string arg = (dir.Length == 3 && dir.EndsWith("\\", StringComparison.Ordinal))
+                        ? dir
+                        : string.Format("\"{0}\"", dir.TrimEnd('\\'));
+                    using (Process p = Process.Start(explorerExe, arg)) { }
                 }
             }
         }
@@ -1577,7 +1603,7 @@ namespace DeskCategory
                 {
                     if (iml != null)
                     {
-                        try { Marshal.FinalReleaseComObject(iml); } catch { }
+                        try { Marshal.ReleaseComObject(iml); } catch { }
                     }
                 }
             }
@@ -1656,7 +1682,7 @@ namespace DeskCategory
                         {
                             if (iml != null)
                             {
-                                try { Marshal.FinalReleaseComObject(iml); } catch { }
+                                try { Marshal.ReleaseComObject(iml); } catch { }
                             }
                         }
                     }
@@ -1687,6 +1713,199 @@ namespace DeskCategory
             catch { }
 
             return null;
+        }
+
+        private static string GetCurrentExecutablePath()
+        {
+            try
+            {
+                Assembly selfAsm = typeof(Win32Interop).Assembly;
+                if (selfAsm != null && !string.IsNullOrEmpty(selfAsm.Location) && File.Exists(selfAsm.Location))
+                {
+                    return selfAsm.Location;
+                }
+            }
+            catch { }
+            try
+            {
+                Assembly entry = Assembly.GetEntryAssembly();
+                if (entry != null && !string.IsNullOrEmpty(entry.Location) && File.Exists(entry.Location))
+                {
+                    return entry.Location;
+                }
+            }
+            catch { }
+            try
+            {
+                using (Process proc = Process.GetCurrentProcess())
+                {
+                    if (proc.MainModule != null && File.Exists(proc.MainModule.FileName))
+                    {
+                        return proc.MainModule.FileName;
+                    }
+                }
+            }
+            catch { }
+            return string.Empty;
+        }
+
+        public static System.Drawing.Icon GetAppTrayIcon()
+        {
+            string exePath = GetCurrentExecutablePath();
+            if (string.IsNullOrEmpty(exePath)) return null;
+            try
+            {
+                IntPtr[] smallIcons = new IntPtr[1];
+                if (ExtractIconEx(exePath, 0, null, smallIcons, 1) > 0 && smallIcons[0] != IntPtr.Zero)
+                {
+                    try
+                    {
+                        using (var temp = System.Drawing.Icon.FromHandle(smallIcons[0]))
+                        {
+                            return (System.Drawing.Icon)temp.Clone();
+                        }
+                    }
+                    finally
+                    {
+                        DestroyIcon(smallIcons[0]);
+                    }
+                }
+            }
+            catch { }
+            try
+            {
+                using (var assoc = System.Drawing.Icon.ExtractAssociatedIcon(exePath))
+                {
+                    if (assoc != null) return (System.Drawing.Icon)assoc.Clone();
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static ImageSource cachedAppWindowIcon;
+
+        public static ImageSource GetAppWindowIcon()
+        {
+            if (cachedAppWindowIcon != null) return cachedAppWindowIcon;
+            string exePath = GetCurrentExecutablePath();
+            if (string.IsNullOrEmpty(exePath)) return null;
+            try
+            {
+                IntPtr[] largeIcons = new IntPtr[1];
+                if (ExtractIconEx(exePath, 0, largeIcons, null, 1) > 0 && largeIcons[0] != IntPtr.Zero)
+                {
+                    try
+                    {
+                        BitmapSource bmp = Imaging.CreateBitmapSourceFromHIcon(
+                            largeIcons[0], Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                        bmp.Freeze();
+                        cachedAppWindowIcon = bmp;
+                        return cachedAppWindowIcon;
+                    }
+                    finally
+                    {
+                        DestroyIcon(largeIcons[0]);
+                    }
+                }
+            }
+            catch { }
+            try
+            {
+                using (var assoc = System.Drawing.Icon.ExtractAssociatedIcon(exePath))
+                {
+                    if (assoc != null)
+                    {
+                        BitmapSource bmp = Imaging.CreateBitmapSourceFromHIcon(
+                            assoc.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                        bmp.Freeze();
+                        cachedAppWindowIcon = bmp;
+                        return cachedAppWindowIcon;
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        public static bool IsTraditionalChineseCulture(CultureInfo culture)
+        {
+            if (culture == null) return false;
+            string name = culture.Name ?? string.Empty;
+            if (name.Equals("zh-TW", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("zh-HK", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("zh-MO", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("zh-Hant", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            return culture.LCID == 1028 || culture.LCID == 3076 || culture.LCID == 5124 || culture.LCID == 31748;
+        }
+
+        public static string GetLocalizedShortcutName(CultureInfo uiCulture)
+        {
+            return IsTraditionalChineseCulture(uiCulture) ? "桌面分類" : "DeskCategory";
+        }
+
+        public static string GetLocalizedShortcutName()
+        {
+            bool isZhTrad = IsTraditionalChineseCulture(CultureInfo.CurrentUICulture) ||
+                            IsTraditionalChineseCulture(CultureInfo.InstalledUICulture) ||
+                            IsTraditionalChineseCulture(CultureInfo.CurrentCulture);
+            return isZhTrad ? "桌面分類" : "DeskCategory";
+        }
+
+        public static bool CreateDesktopShortcut(out string shortcutPath, out string errorMsg)
+        {
+            shortcutPath = string.Empty;
+            errorMsg = string.Empty;
+            string exePath = GetCurrentExecutablePath();
+            if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath))
+            {
+                errorMsg = "Executable path not found.";
+                return false;
+            }
+
+            object shell = null;
+            object shortcut = null;
+            try
+            {
+                string desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                string shortcutBaseName = GetLocalizedShortcutName();
+                shortcutPath = Path.Combine(desktopDir, shortcutBaseName + ".lnk");
+
+                Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+                if (shellType == null)
+                {
+                    errorMsg = "WScript.Shell COM component is unavailable.";
+                    return false;
+                }
+                shell = Activator.CreateInstance(shellType);
+                shortcut = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { shortcutPath });
+                Type scType = shortcut.GetType();
+                scType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { exePath });
+                scType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { Path.GetDirectoryName(exePath) });
+                scType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { exePath + ",0" });
+                scType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { shortcutBaseName });
+                scType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                errorMsg = ex.Message;
+                return false;
+            }
+            finally
+            {
+                if (shortcut != null)
+                {
+                    try { Marshal.ReleaseComObject(shortcut); } catch { }
+                }
+                if (shell != null)
+                {
+                    try { Marshal.ReleaseComObject(shell); } catch { }
+                }
+            }
         }
     }
 

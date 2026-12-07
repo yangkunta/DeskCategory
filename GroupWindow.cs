@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -15,27 +15,27 @@ namespace DeskCategory
 {
     public class InternalDragPayload
     {
-        public string SourceFenceId { get; set; }
+        public string SourceGroupId { get; set; }
         public string ItemId { get; set; }
         public string TargetPath { get; set; }
     }
 
-    public class FenceWindow : Window
+    public class GroupWindow : Window
     {
         private const double HeaderHeight = 36.0;
         private const string DragFormat = "DeskCategory.DragItemToken";
 
-        private readonly FenceModel model;
+        private readonly GroupModel model;
         private readonly AppConfig config;
-        private readonly IFenceHost host;
+        private readonly IGroupHost host;
 
         private Border rootBorder;
         private Border headerBorder;
         private Button btnBack;
         private TextBlock lblTitle;
         private TextBlock lblCount;
-        private Border portalBadge;
-        private TextBlock lblPortalBadge;
+        private Border folderBadge;
+        private TextBlock lblFolderBadge;
         private Button btnSearchToggle;
         private Button btnSort;
         private Button btnRollup;
@@ -45,10 +45,16 @@ namespace DeskCategory
         private TextBox txtInlineSearch;
         private Button btnClearSearch;
 
+        private Grid contentGrid;
         private ScrollViewer scrollViewer;
         private Panel itemsHostPanel;
         private TextBlock lblEmptyHint;
         private Border dropOverlayBorder;
+        private Canvas insertIndicatorCanvas;
+        private System.Windows.Shapes.Line insertIndicatorLine;
+        private Border lockIndicator;
+        private WindowChrome windowChrome;
+        private Brush currentHeaderForeground = Brushes.White;
 
         private volatile bool isClosed = false;
         private bool isApplyingProgrammaticBounds = false;
@@ -56,31 +62,31 @@ namespace DeskCategory
         private bool isDraggingWindow = false;
         private bool isContextMenuOpen = false;
         private bool isInternalDragging = false;
-        private bool pendingPortalRefreshAfterDrag = false;
+        private bool pendingFolderRefreshAfterDrag = false;
         private Point dragStartScreen;
         private Rect dragStartWindowRect;
         private Point itemDragStartPoint;
-        private FenceItemModel selectedItem;
+        private GroupItemModel selectedItem;
 
-        private readonly Stack<string> portalNavStack = new Stack<string>();
-        private string currentPortalPath;
-        private FileSystemWatcher portalWatcher;
-        private DispatcherTimer portalRefreshDebounce;
-        private List<FenceItemModel> portalItems = new List<FenceItemModel>();
+        private readonly Stack<string> folderNavStack = new Stack<string>();
+        private string currentFolderPath;
+        private FileSystemWatcher folderWatcher;
+        private DispatcherTimer folderRefreshDebounce;
+        private List<GroupItemModel> folderItems = new List<GroupItemModel>();
 
         private DispatcherTimer hoverCollapseTimer;
         private DispatcherTimer boundsSaveDebounce;
         private bool isPreviewMode = false;
 
-        public FenceModel Model { get { return model; } }
+        public GroupModel Model { get { return model; } }
 
-        public FenceWindow(FenceModel model, AppConfig config, IFenceHost host, bool isPreviewMode)
+        public GroupWindow(GroupModel model, AppConfig config, IGroupHost host, bool isPreviewMode)
         {
             this.model = model;
             this.config = config;
             this.host = host;
             this.isPreviewMode = isPreviewMode;
-            this.currentPortalPath = model.PortalPath;
+            this.currentFolderPath = model.FolderPath;
 
             hoverCollapseTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
             hoverCollapseTimer.Tick += HoverCollapseTimer_Tick;
@@ -92,14 +98,14 @@ namespace DeskCategory
                 if (!isClosed && host != null && !isPreviewMode) host.SaveConfig();
             };
 
-            portalRefreshDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-            portalRefreshDebounce.Tick += (s, e) =>
+            folderRefreshDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            folderRefreshDebounce.Tick += (s, e) =>
             {
-                portalRefreshDebounce.Stop();
+                folderRefreshDebounce.Stop();
                 if (isClosed) return;
                 if (isInternalDragging)
                 {
-                    pendingPortalRefreshAfterDrag = true;
+                    pendingFolderRefreshAfterDrag = true;
                     return;
                 }
                 RefreshItems();
@@ -110,9 +116,9 @@ namespace DeskCategory
             ApplyThemeAndStyle();
             SyncBoundsFromModel();
 
-            if (model.Kind == FenceKind.FolderPortal)
+            if (model.Kind == GroupKind.LinkedFolder)
             {
-                SetupPortalWatcher();
+                SetupLinkedFolderWatcher();
             }
             RefreshItems();
         }
@@ -132,14 +138,14 @@ namespace DeskCategory
             }
             else
             {
-                var chrome = new WindowChrome
+                windowChrome = new WindowChrome
                 {
                     CaptionHeight = 0,
                     GlassFrameThickness = new Thickness(-1),
                     ResizeBorderThickness = new Thickness(6),
                     CornerRadius = new CornerRadius(0)
                 };
-                WindowChrome.SetWindowChrome(this, chrome);
+                WindowChrome.SetWindowChrome(this, windowChrome);
             }
 
             SourceInitialized += OnSourceInitialized;
@@ -147,7 +153,11 @@ namespace DeskCategory
             SizeChanged += OnBoundsChanged;
             MouseEnter += OnWindowMouseEnter;
             MouseLeave += OnWindowMouseLeave;
-            LostMouseCapture += (s, e) => { isDraggingWindow = false; };
+            LostMouseCapture += (s, e) =>
+            {
+                isDraggingWindow = false;
+                if (headerBorder != null) headerBorder.Cursor = null;
+            };
             Closing += (s, e) =>
             {
                 isClosed = true;
@@ -159,8 +169,8 @@ namespace DeskCategory
         {
             if (hoverCollapseTimer != null) hoverCollapseTimer.Stop();
             if (boundsSaveDebounce != null) boundsSaveDebounce.Stop();
-            if (portalRefreshDebounce != null) portalRefreshDebounce.Stop();
-            StopPortalWatcher();
+            if (folderRefreshDebounce != null) folderRefreshDebounce.Stop();
+            StopLinkedFolderWatcher();
         }
 
         private void OnSourceInitialized(object sender, EventArgs e)
@@ -232,15 +242,19 @@ namespace DeskCategory
             headerBorder = new Border
             {
                 Height = HeaderHeight,
-                Padding = new Thickness(8, 0, 6, 0),
-                Cursor = Cursors.SizeAll
+                Padding = new Thickness(8, 0, 6, 0)
             };
             headerBorder.MouseLeftButtonDown += Header_MouseLeftButtonDown;
             headerBorder.MouseLeftButtonUp += Header_MouseLeftButtonUp;
             headerBorder.MouseMove += Header_MouseMove;
+            headerBorder.LostMouseCapture += (s, e) =>
+            {
+                isDraggingWindow = false;
+                headerBorder.Cursor = null;
+            };
             headerBorder.MouseRightButtonUp += (s, e) =>
             {
-                ShowFenceMenu(headerBorder);
+                ShowGroupMenu(headerBorder);
                 e.Handled = true;
             };
 
@@ -253,7 +267,23 @@ namespace DeskCategory
             };
             DockPanel.SetDock(btnPanel, Dock.Right);
 
-            btnSearchToggle = CreateHeaderButton(CreateHollowSearchIcon(Brushes.White), Loc.T("fence.tip.search"));
+            lockIndicator = new Border
+            {
+                Width = 18,
+                Height = 24,
+                Margin = new Thickness(0, 0, 2, 0),
+                Background = Brushes.Transparent,
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = CreateLockIcon(Brushes.White),
+                ToolTip = Loc.T("group.tip.locked"),
+                Visibility = config.LockLayout ? Visibility.Visible : Visibility.Collapsed
+            };
+            ToolTipService.SetPlacement(lockIndicator, PlacementMode.Top);
+            ToolTipService.SetPlacementTarget(lockIndicator, lockIndicator);
+            ToolTipService.SetVerticalOffset(lockIndicator, -4);
+            ToolTipService.SetInitialShowDelay(lockIndicator, 220);
+
+            btnSearchToggle = CreateHeaderButton(CreateHollowSearchIcon(Brushes.White), Loc.T("group.tip.search"));
             btnSearchToggle.Click += (s, e) =>
             {
                 model.ShowInlineSearch = !model.ShowInlineSearch;
@@ -261,15 +291,18 @@ namespace DeskCategory
                 if (host != null && !isPreviewMode) host.SaveConfig();
             };
 
-            btnSort = CreateHeaderButton("⇅", Loc.T("fence.tip.sort"));
+            btnSort = CreateHeaderButton("⇅", Loc.T("group.tip.sort"));
             btnSort.Click += (s, e) => ShowSortMenu(btnSort);
 
-            btnRollup = CreateHeaderButton(model.IsRolledUp ? "▾" : "▴", Loc.T("fence.tip.rollup"));
+            btnRollup = CreateHeaderButton(
+                CreatePinIcon(!model.IsRolledUp, Brushes.White),
+                model.IsRolledUp ? Loc.T("group.tip.unpinned") : Loc.T("group.tip.pin_open"));
             btnRollup.Click += (s, e) => ToggleRollUp();
 
-            btnMenu = CreateHeaderButton("⋯", Loc.T("fence.tip.menu"));
-            btnMenu.Click += (s, e) => ShowFenceMenu(btnMenu);
+            btnMenu = CreateHeaderButton("⋯", Loc.T("group.tip.menu"));
+            btnMenu.Click += (s, e) => ShowGroupMenu(btnMenu);
 
+            btnPanel.Children.Add(lockIndicator);
             btnPanel.Children.Add(btnSearchToggle);
             btnPanel.Children.Add(btnSort);
             btnPanel.Children.Add(btnRollup);
@@ -282,12 +315,12 @@ namespace DeskCategory
                 VerticalAlignment = VerticalAlignment.Center
             };
 
-            btnBack = CreateHeaderButton("←", Loc.T("fence.tip.back"));
+            btnBack = CreateHeaderButton("←", Loc.T("group.tip.back"));
             btnBack.Visibility = Visibility.Collapsed;
             btnBack.Margin = new Thickness(0, 0, 4, 0);
-            btnBack.Click += (s, e) => NavigatePortalBack();
+            btnBack.Click += (s, e) => NavigateFolderBack();
 
-            portalBadge = new Border
+            folderBadge = new Border
             {
                 CornerRadius = new CornerRadius(0),
                 Padding = new Thickness(5, 1, 5, 1),
@@ -296,14 +329,14 @@ namespace DeskCategory
                 Background = new SolidColorBrush(Color.FromArgb(80, 255, 255, 255)),
                 Visibility = Visibility.Collapsed
             };
-            lblPortalBadge = new TextBlock
+            lblFolderBadge = new TextBlock
             {
-                Text = Loc.T("fence.portal_badge"),
+                Text = Loc.T("group.folder_badge"),
                 FontSize = 10.5,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = Brushes.White
             };
-            portalBadge.Child = lblPortalBadge;
+            folderBadge.Child = lblFolderBadge;
 
             lblTitle = new TextBlock
             {
@@ -325,7 +358,7 @@ namespace DeskCategory
             };
 
             leftHeaderPanel.Children.Add(btnBack);
-            leftHeaderPanel.Children.Add(portalBadge);
+            leftHeaderPanel.Children.Add(folderBadge);
             leftHeaderPanel.Children.Add(lblTitle);
             leftHeaderPanel.Children.Add(lblCount);
             headerDock.Children.Add(leftHeaderPanel);
@@ -360,8 +393,7 @@ namespace DeskCategory
                 Height = 24,
                 Margin = new Thickness(4, 0, 0, 0),
                 BorderThickness = new Thickness(0),
-                Background = Brushes.Transparent,
-                Cursor = Cursors.Hand
+                Background = Brushes.Transparent
             };
             btnClearSearch.Click += (s, e) => { txtInlineSearch.Text = string.Empty; };
             Grid.SetColumn(btnClearSearch, 1);
@@ -372,14 +404,14 @@ namespace DeskCategory
             Grid.SetRow(searchBarContainer, 1);
             mainGrid.Children.Add(searchBarContainer);
 
-            var contentGrid = new Grid
+            contentGrid = new Grid
             {
                 AllowDrop = true,
                 Background = Brushes.Transparent
             };
             contentGrid.DragEnter += Content_DragOver;
             contentGrid.DragOver += Content_DragOver;
-            contentGrid.DragLeave += (s, e) => dropOverlayBorder.Visibility = Visibility.Collapsed;
+            contentGrid.DragLeave += (s, e) => HideDropIndicators();
             contentGrid.Drop += Content_Drop;
             contentGrid.MouseRightButtonUp += Content_MouseRightButtonUp;
 
@@ -395,7 +427,7 @@ namespace DeskCategory
 
             lblEmptyHint = new TextBlock
             {
-                Text = Loc.T("fence.empty.virtual"),
+                Text = Loc.T("group.empty.virtual"),
                 TextAlignment = TextAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -416,9 +448,32 @@ namespace DeskCategory
                 Visibility = Visibility.Collapsed
             };
 
+            insertIndicatorCanvas = new Canvas
+            {
+                IsHitTestVisible = false,
+                ClipToBounds = true,
+                Visibility = Visibility.Collapsed
+            };
+            insertIndicatorLine = new System.Windows.Shapes.Line
+            {
+                Stroke = new SolidColorBrush(Color.FromRgb(96, 165, 250)),
+                StrokeThickness = 2.5,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                Effect = new System.Windows.Media.Effects.DropShadowEffect
+                {
+                    Color = Color.FromRgb(96, 165, 250),
+                    BlurRadius = 6,
+                    ShadowDepth = 0,
+                    Opacity = 0.85
+                }
+            };
+            insertIndicatorCanvas.Children.Add(insertIndicatorLine);
+
             contentGrid.Children.Add(scrollViewer);
             contentGrid.Children.Add(lblEmptyHint);
             contentGrid.Children.Add(dropOverlayBorder);
+            contentGrid.Children.Add(insertIndicatorCanvas);
             Grid.SetRow(contentGrid, 2);
             mainGrid.Children.Add(contentGrid);
 
@@ -439,7 +494,6 @@ namespace DeskCategory
                 BorderThickness = new Thickness(0),
                 Foreground = Brushes.White,
                 FontSize = 12,
-                Cursor = Cursors.Hand,
                 VerticalContentAlignment = VerticalAlignment.Center,
                 HorizontalContentAlignment = HorizontalAlignment.Center
             };
@@ -487,13 +541,111 @@ namespace DeskCategory
             return canvas;
         }
 
+        private UIElement CreatePinIcon(bool isPinned, Brush brush)
+        {
+            var hostCanvas = new Canvas
+            {
+                Width = 14,
+                Height = 14,
+                IsHitTestVisible = false
+            };
+
+            if (isPinned)
+            {
+                var body = new System.Windows.Shapes.Path
+                {
+                    Data = Geometry.Parse("M 4.5,2.0 L 9.5,2.0 L 9.5,3.5 L 8.5,3.5 L 8.5,6.8 L 10.6,8.8 L 3.4,8.8 L 5.5,6.8 L 5.5,3.5 L 4.5,3.5 Z"),
+                    Fill = brush
+                };
+                var needle = new System.Windows.Shapes.Line
+                {
+                    X1 = 7.0,
+                    Y1 = 8.6,
+                    X2 = 7.0,
+                    Y2 = 12.8,
+                    Stroke = brush,
+                    StrokeThickness = 1.6,
+                    StrokeEndLineCap = PenLineCap.Round
+                };
+                hostCanvas.Children.Add(body);
+                hostCanvas.Children.Add(needle);
+            }
+            else
+            {
+                var innerCanvas = new Canvas
+                {
+                    Width = 14,
+                    Height = 14,
+                    RenderTransform = new RotateTransform(45, 7.0, 7.0)
+                };
+                var body = new System.Windows.Shapes.Path
+                {
+                    Data = Geometry.Parse("M 4.5,2.2 L 9.5,2.2 L 9.5,3.6 L 8.5,3.6 L 8.5,6.7 L 10.5,8.6 L 3.5,8.6 L 5.5,6.7 L 5.5,3.6 L 4.5,3.6 Z"),
+                    Fill = Brushes.Transparent,
+                    Stroke = brush,
+                    StrokeThickness = 1.25,
+                    StrokeLineJoin = PenLineJoin.Round
+                };
+                var needle = new System.Windows.Shapes.Line
+                {
+                    X1 = 7.0,
+                    Y1 = 8.6,
+                    X2 = 7.0,
+                    Y2 = 12.6,
+                    Stroke = brush,
+                    StrokeThickness = 1.4,
+                    StrokeEndLineCap = PenLineCap.Round
+                };
+                innerCanvas.Children.Add(body);
+                innerCanvas.Children.Add(needle);
+                hostCanvas.Children.Add(innerCanvas);
+            }
+
+            return hostCanvas;
+        }
+
+        private UIElement CreateLockIcon(Brush brush)
+        {
+            var canvas = new Canvas
+            {
+                Width = 12,
+                Height = 14,
+                IsHitTestVisible = false
+            };
+
+            var shackle = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M 3.2,6.2 L 3.2,4.2 A 2.8,2.8 0 0 1 8.8,4.2 L 8.8,6.2"),
+                Stroke = brush,
+                StrokeThickness = 1.4,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                Fill = Brushes.Transparent
+            };
+
+            var body = new System.Windows.Shapes.Rectangle
+            {
+                Width = 8.4,
+                Height = 5.6,
+                RadiusX = 1.2,
+                RadiusY = 1.2,
+                Fill = brush
+            };
+            Canvas.SetLeft(body, 1.8);
+            Canvas.SetTop(body, 6.2);
+
+            canvas.Children.Add(shackle);
+            canvas.Children.Add(body);
+            return canvas;
+        }
+
         public void RefreshLocalizedTexts()
         {
-            btnSearchToggle.ToolTip = Loc.T("fence.tip.search");
-            btnSort.ToolTip = Loc.T("fence.tip.sort");
-            btnRollup.ToolTip = Loc.T("fence.tip.rollup");
-            btnMenu.ToolTip = Loc.T("fence.tip.menu");
-            btnBack.ToolTip = Loc.T("fence.tip.back");
+            btnSearchToggle.ToolTip = Loc.T("group.tip.search");
+            btnSort.ToolTip = Loc.T("group.tip.sort");
+            lockIndicator.ToolTip = Loc.T("group.tip.locked");
+            btnMenu.ToolTip = Loc.T("group.tip.menu");
+            btnBack.ToolTip = Loc.T("group.tip.back");
             UpdateHeaderTexts();
             RefreshItems();
         }
@@ -531,15 +683,17 @@ namespace DeskCategory
 
             bool isDarkHeader = Win32Interop.GetPerceivedLuminance(hdrColor) <= 165.0;
             Brush hdrFg = isDarkHeader ? Brushes.White : new SolidColorBrush(Color.FromRgb(20, 25, 35));
+            currentHeaderForeground = hdrFg;
             lblTitle.Foreground = hdrFg;
             lblCount.Foreground = hdrFg;
-            lblPortalBadge.Foreground = hdrFg;
-            portalBadge.Background = new SolidColorBrush(isDarkHeader ? Color.FromArgb(80, 255, 255, 255) : Color.FromArgb(40, 0, 0, 0));
+            lblFolderBadge.Foreground = hdrFg;
+            folderBadge.Background = new SolidColorBrush(isDarkHeader ? Color.FromArgb(80, 255, 255, 255) : Color.FromArgb(40, 0, 0, 0));
             btnBack.Foreground = hdrFg;
             btnSort.Foreground = hdrFg;
             btnRollup.Foreground = hdrFg;
             btnMenu.Foreground = hdrFg;
             btnSearchToggle.Content = CreateHollowSearchIcon(hdrFg);
+            lockIndicator.Child = CreateLockIcon(hdrFg);
 
             Color bodyColor = Win32Interop.ParseColorOrDefault(bodyHex, isDarkTheme ? Color.FromRgb(24, 28, 38) : Color.FromRgb(244, 247, 252));
             byte bgAlpha = (byte)Math.Round(opacity * 255.0);
@@ -581,28 +735,29 @@ namespace DeskCategory
 
         private void UpdateHeaderTexts()
         {
-            if (model.Kind == FenceKind.FolderPortal)
+            if (model.Kind == GroupKind.LinkedFolder)
             {
-                portalBadge.Visibility = Visibility.Visible;
-                btnBack.Visibility = portalNavStack.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-                if (portalNavStack.Count > 0 && !string.IsNullOrEmpty(currentPortalPath))
+                folderBadge.Visibility = Visibility.Visible;
+                btnBack.Visibility = folderNavStack.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                if (folderNavStack.Count > 0 && !string.IsNullOrEmpty(currentFolderPath))
                 {
-                    string subName = Win32Interop.SafeGetFileName(currentPortalPath);
-                    lblPortalBadge.Text = "📁 " + subName;
+                    string subName = Win32Interop.SafeGetFileName(currentFolderPath);
+                    lblFolderBadge.Text = "📁 " + subName;
                 }
                 else
                 {
-                    lblPortalBadge.Text = Loc.T("fence.portal_badge");
+                    lblFolderBadge.Text = Loc.T("group.folder_badge");
                 }
             }
             else
             {
-                portalBadge.Visibility = Visibility.Collapsed;
+                folderBadge.Visibility = Visibility.Collapsed;
                 btnBack.Visibility = Visibility.Collapsed;
             }
 
             lblTitle.Text = model.Title;
-            btnRollup.Content = model.IsRolledUp ? "▾" : "▴";
+            btnRollup.Content = CreatePinIcon(!model.IsRolledUp, currentHeaderForeground);
+            btnRollup.ToolTip = model.IsRolledUp ? Loc.T("group.tip.unpinned") : Loc.T("group.tip.pin_open");
         }
 
         private void UpdateSearchBarVisibility()
@@ -618,6 +773,23 @@ namespace DeskCategory
             }
         }
 
+        private void UpdateResizeChrome()
+        {
+            bool allowResize = !config.LockLayout && !model.IsRolledUp;
+            if (windowChrome != null)
+            {
+                windowChrome.ResizeBorderThickness = allowResize ? new Thickness(6) : new Thickness(0);
+            }
+            if (model.IsRolledUp && !isHoverExpanded)
+            {
+                MaxHeight = HeaderHeight;
+            }
+            else
+            {
+                MaxHeight = double.PositiveInfinity;
+            }
+        }
+
         public void SyncBoundsFromModel()
         {
             isApplyingProgrammaticBounds = true;
@@ -626,14 +798,13 @@ namespace DeskCategory
                 Left = model.Left;
                 Top = model.Top;
                 Width = Math.Max(200, model.Width);
+                UpdateResizeChrome();
                 if (model.IsRolledUp)
                 {
-                    ResizeMode = ResizeMode.NoResize;
                     Height = HeaderHeight;
                 }
                 else
                 {
-                    ResizeMode = config.LockLayout ? ResizeMode.NoResize : ResizeMode.CanResize;
                     Height = Math.Max(140, model.ExpandedHeight > 0 ? model.ExpandedHeight : model.Height);
                 }
             }
@@ -664,18 +835,17 @@ namespace DeskCategory
 
         public void UpdateLockState()
         {
-            if (model.IsRolledUp)
+            UpdateResizeChrome();
+            lockIndicator.Visibility = config.LockLayout ? Visibility.Visible : Visibility.Collapsed;
+            if (config.LockLayout && isDraggingWindow)
             {
-                ResizeMode = ResizeMode.NoResize;
+                isDraggingWindow = false;
+                if (headerBorder.IsMouseCaptured) headerBorder.ReleaseMouseCapture();
             }
-            else
-            {
-                ResizeMode = config.LockLayout ? ResizeMode.NoResize : ResizeMode.CanResize;
-            }
-            headerBorder.Cursor = config.LockLayout ? Cursors.Arrow : Cursors.SizeAll;
+            headerBorder.Cursor = (!config.LockLayout && isDraggingWindow) ? Cursors.SizeAll : null;
         }
 
-        private FenceViewMode GetEffectiveViewMode()
+        private GroupViewMode GetEffectiveViewMode()
         {
             if (model.Style != null && model.Style.UseCustomStyle && model.Style.ViewMode.HasValue)
             {
@@ -693,28 +863,28 @@ namespace DeskCategory
             return fs;
         }
 
-        public List<FenceItemModel> GetCurrentItemsSnapshot()
+        public List<GroupItemModel> GetCurrentItemsSnapshot()
         {
-            if (model.Kind == FenceKind.FolderPortal)
+            if (model.Kind == GroupKind.LinkedFolder)
             {
-                return new List<FenceItemModel>(portalItems);
+                return new List<GroupItemModel>(folderItems);
             }
-            return new List<FenceItemModel>(model.Items);
+            return new List<GroupItemModel>(model.Items);
         }
 
         public void RefreshItems()
         {
             if (isClosed) return;
 
-            if (model.Kind == FenceKind.FolderPortal)
+            if (model.Kind == GroupKind.LinkedFolder)
             {
-                LoadPortalDirectoryItems();
+                LoadLinkedFolderItems();
             }
 
-            List<FenceItemModel> source = (model.Kind == FenceKind.FolderPortal) ? portalItems : model.Items;
+            List<GroupItemModel> source = (model.Kind == GroupKind.LinkedFolder) ? folderItems : model.Items;
             string search = txtInlineSearch != null ? txtInlineSearch.Text.Trim() : string.Empty;
 
-            IEnumerable<FenceItemModel> query = source;
+            IEnumerable<GroupItemModel> query = source;
             if (!string.IsNullOrEmpty(search))
             {
                 query = query.Where(it =>
@@ -723,15 +893,15 @@ namespace DeskCategory
             }
 
             query = ApplySort(query);
-            List<FenceItemModel> finalItems = query.ToList();
+            List<GroupItemModel> finalItems = query.ToList();
 
             lblCount.Text = string.Format("({0})", source.Count);
 
-            FenceViewMode viewMode = GetEffectiveViewMode();
+            GroupViewMode viewMode = GetEffectiveViewMode();
             double fontSize = GetEffectiveFontSize();
             bool isDark = IsBodyCurrentlyDark();
 
-            bool isCompact = (viewMode == FenceViewMode.CompactList);
+            bool isCompact = (viewMode == GroupViewMode.CompactList);
             if (isCompact && !(itemsHostPanel is StackPanel))
             {
                 itemsHostPanel = new StackPanel { Orientation = Orientation.Vertical };
@@ -745,10 +915,10 @@ namespace DeskCategory
 
             itemsHostPanel.Children.Clear();
 
-            if (model.Kind == FenceKind.FolderPortal &&
-                (!Win32Interop.IsSafeLocalDirectoryPath(currentPortalPath) || !Directory.Exists(currentPortalPath)))
+            if (model.Kind == GroupKind.LinkedFolder &&
+                (!Win32Interop.IsSafeLocalDirectoryPath(currentFolderPath) || !Directory.Exists(currentFolderPath)))
             {
-                lblEmptyHint.Text = Loc.Tf("fence.portal_missing", currentPortalPath ?? string.Empty);
+                lblEmptyHint.Text = Loc.Tf("group.folder_missing", currentFolderPath ?? string.Empty);
                 lblEmptyHint.Visibility = Visibility.Visible;
                 return;
             }
@@ -757,13 +927,13 @@ namespace DeskCategory
             {
                 if (!string.IsNullOrEmpty(search))
                 {
-                    lblEmptyHint.Text = Loc.T("fence.empty.search");
+                    lblEmptyHint.Text = Loc.T("group.empty.search");
                 }
                 else
                 {
-                    lblEmptyHint.Text = model.Kind == FenceKind.FolderPortal
-                        ? Loc.T("fence.empty.portal")
-                        : Loc.T("fence.empty.virtual");
+                    lblEmptyHint.Text = model.Kind == GroupKind.LinkedFolder
+                        ? Loc.T("group.empty.folder")
+                        : Loc.T("group.empty.virtual");
                 }
                 lblEmptyHint.Visibility = Visibility.Visible;
                 return;
@@ -771,25 +941,25 @@ namespace DeskCategory
 
             lblEmptyHint.Visibility = Visibility.Collapsed;
 
-            foreach (FenceItemModel item in finalItems)
+            foreach (GroupItemModel item in finalItems)
             {
                 FrameworkElement tile = CreateItemTile(item, viewMode, fontSize, isDark);
                 itemsHostPanel.Children.Add(tile);
             }
         }
 
-        private void LoadPortalDirectoryItems()
+        private void LoadLinkedFolderItems()
         {
-            portalItems.Clear();
-            if (!Win32Interop.IsSafeLocalDirectoryPath(currentPortalPath) || !Directory.Exists(currentPortalPath)) return;
+            folderItems.Clear();
+            if (!Win32Interop.IsSafeLocalDirectoryPath(currentFolderPath) || !Directory.Exists(currentFolderPath)) return;
 
             try
             {
-                foreach (string dir in Directory.EnumerateDirectories(currentPortalPath))
+                foreach (string dir in Directory.EnumerateDirectories(currentFolderPath))
                 {
                     string name = Win32Interop.SafeGetFileName(dir);
                     if (string.IsNullOrEmpty(name)) continue;
-                    portalItems.Add(new FenceItemModel
+                    folderItems.Add(new GroupItemModel
                     {
                         TargetPath = dir,
                         DisplayName = name
@@ -800,14 +970,14 @@ namespace DeskCategory
 
             try
             {
-                foreach (string file in Directory.EnumerateFiles(currentPortalPath))
+                foreach (string file in Directory.EnumerateFiles(currentFolderPath))
                 {
                     string name = Win32Interop.SafeGetFileName(file);
                     if (string.IsNullOrEmpty(name)) continue;
                     if (name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase) ||
                         name.Equals("thumbs.db", StringComparison.OrdinalIgnoreCase)) continue;
 
-                    portalItems.Add(new FenceItemModel
+                    folderItems.Add(new GroupItemModel
                     {
                         TargetPath = file,
                         DisplayName = Win32Interop.GetCleanDisplayName(file)
@@ -817,20 +987,20 @@ namespace DeskCategory
             catch { }
         }
 
-        private IEnumerable<FenceItemModel> ApplySort(IEnumerable<FenceItemModel> source)
+        private IEnumerable<GroupItemModel> ApplySort(IEnumerable<GroupItemModel> source)
         {
-            FenceSortField field = model.SortField;
-            if (model.Kind == FenceKind.FolderPortal && field == FenceSortField.Manual)
+            GroupSortField field = model.SortField;
+            if (model.Kind == GroupKind.LinkedFolder && field == GroupSortField.Manual)
             {
-                field = FenceSortField.Name;
+                field = GroupSortField.Name;
             }
 
-            if (field == FenceSortField.Manual) return source;
+            if (field == GroupSortField.Manual) return source;
 
-            IOrderedEnumerable<FenceItemModel> ordered;
+            IOrderedEnumerable<GroupItemModel> ordered;
             switch (field)
             {
-                case FenceSortField.Type:
+                case GroupSortField.Type:
                     ordered = model.SortDescending
                         ? source.OrderByDescending(it => SafeIsDir(it.TargetPath) ? 0 : 1)
                             .ThenByDescending(it => Win32Interop.SafeGetExtension(it.TargetPath), StringComparer.OrdinalIgnoreCase)
@@ -840,19 +1010,19 @@ namespace DeskCategory
                             .ThenBy(it => it.DisplayName ?? string.Empty, StringComparer.OrdinalIgnoreCase);
                     return ordered;
 
-                case FenceSortField.DateModified:
+                case GroupSortField.DateModified:
                     ordered = model.SortDescending
                         ? source.OrderByDescending(it => GetSafeWriteTime(it.TargetPath))
                         : source.OrderBy(it => GetSafeWriteTime(it.TargetPath));
                     return ordered;
 
-                case FenceSortField.Size:
+                case GroupSortField.Size:
                     ordered = model.SortDescending
                         ? source.OrderByDescending(it => GetSafeSize(it.TargetPath))
                         : source.OrderBy(it => GetSafeSize(it.TargetPath));
                     return ordered;
 
-                case FenceSortField.Name:
+                case GroupSortField.Name:
                 default:
                     ordered = model.SortDescending
                         ? source.OrderByDescending(it => SafeIsDir(it.TargetPath) ? 0 : 1)
@@ -892,19 +1062,19 @@ namespace DeskCategory
             return -1;
         }
 
-        private FrameworkElement CreateItemTile(FenceItemModel item, FenceViewMode viewMode, double fontSize, bool isDark)
+        private FrameworkElement CreateItemTile(GroupItemModel item, GroupViewMode viewMode, double fontSize, bool isDark)
         {
             double iconSize = 36;
             double tileWidth = 78;
             double tileHeight = 82;
 
-            if (viewMode == FenceViewMode.LargeIcons)
+            if (viewMode == GroupViewMode.LargeIcons)
             {
                 iconSize = 48;
                 tileWidth = 92;
                 tileHeight = 96;
             }
-            else if (viewMode == FenceViewMode.SmallIcons)
+            else if (viewMode == GroupViewMode.SmallIcons)
             {
                 iconSize = 24;
                 tileWidth = 68;
@@ -922,7 +1092,6 @@ namespace DeskCategory
                 Padding = new Thickness(4),
                 Margin = new Thickness(2),
                 Background = (selectedItem != null && selectedItem.Id == item.Id) ? selBg : Brushes.Transparent,
-                Cursor = Cursors.Hand,
                 AllowDrop = true,
                 ToolTip = BuildItemTooltip(item)
             };
@@ -943,7 +1112,7 @@ namespace DeskCategory
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
 
-            if (viewMode == FenceViewMode.CompactList)
+            if (viewMode == GroupViewMode.CompactList)
             {
                 tile.HorizontalAlignment = HorizontalAlignment.Stretch;
                 tile.Margin = new Thickness(1, 1, 1, 1);
@@ -1039,7 +1208,7 @@ namespace DeskCategory
             return tile;
         }
 
-        private string BuildItemTooltip(FenceItemModel item)
+        private string BuildItemTooltip(GroupItemModel item)
         {
             string name = string.IsNullOrEmpty(item.DisplayName) ? Win32Interop.GetCleanDisplayName(item.TargetPath) : item.DisplayName;
             if (!Win32Interop.IsShellClsidPath(item.TargetPath) && Win32Interop.IsSafeLocalDirectoryPath(item.TargetPath))
@@ -1049,12 +1218,12 @@ namespace DeskCategory
                     if (File.Exists(item.TargetPath))
                     {
                         var fi = new FileInfo(item.TargetPath);
-                        return Loc.Tf("fence.tooltip.file", name, item.TargetPath, Math.Max(1, fi.Length / 1024), fi.LastWriteTime);
+                        return Loc.Tf("group.tooltip.file", name, item.TargetPath, Math.Max(1, fi.Length / 1024), fi.LastWriteTime);
                     }
                 }
                 catch { }
             }
-            return Loc.Tf("fence.tooltip.other", name, item.TargetPath ?? string.Empty);
+            return Loc.Tf("group.tooltip.other", name, item.TargetPath ?? string.Empty);
         }
 
         private void UpdateTileSelectionVisuals(Brush selBg)
@@ -1064,7 +1233,7 @@ namespace DeskCategory
                 var b = child as Border;
                 if (b != null)
                 {
-                    var it = b.Tag as FenceItemModel;
+                    var it = b.Tag as GroupItemModel;
                     b.Background = (it != null && selectedItem != null && it.Id == selectedItem.Id)
                         ? selBg
                         : Brushes.Transparent;
@@ -1072,12 +1241,13 @@ namespace DeskCategory
             }
         }
 
-        private void StartItemDrag(DependencyObject dragSource, FenceItemModel item)
+        private void StartItemDrag(DependencyObject dragSource, GroupItemModel item)
         {
+            if (config.LockLayout) return;
             if (isClosed || item == null || string.IsNullOrWhiteSpace(item.TargetPath)) return;
 
             isInternalDragging = true;
-            pendingPortalRefreshAfterDrag = false;
+            pendingFolderRefreshAfterDrag = false;
             bool dragCancelled = false;
             QueryContinueDragEventHandler qHandler = (s, e) =>
             {
@@ -1106,9 +1276,9 @@ namespace DeskCategory
                     : string.Empty;
                 data.SetData(DragFormat, token);
 
-                bool isStoredDesktopItem = (model.Kind == FenceKind.Virtual && ConfigManager.IsPathInDesktopStorage(item.TargetPath));
-                bool isSystemShellItem = (model.Kind == FenceKind.Virtual && Win32Interop.IsShellClsidPath(item.TargetPath));
-                bool isPortalItem = (model.Kind == FenceKind.FolderPortal);
+                bool isStoredDesktopItem = (model.Kind == GroupKind.Virtual && ConfigManager.IsPathInDesktopStorage(item.TargetPath));
+                bool isSystemShellItem = (model.Kind == GroupKind.Virtual && Win32Interop.IsShellClsidPath(item.TargetPath));
+                bool isLinkedFolderItem = (model.Kind == GroupKind.LinkedFolder);
 
                 if (isStoredDesktopItem)
                 {
@@ -1120,7 +1290,7 @@ namespace DeskCategory
                     }
                 }
 
-                if ((isStoredDesktopItem || isPortalItem) && (File.Exists(item.TargetPath) || Directory.Exists(item.TargetPath)))
+                if ((isStoredDesktopItem || isLinkedFolderItem) && (File.Exists(item.TargetPath) || Directory.Exists(item.TargetPath)))
                 {
                     data.SetFileDropList(new System.Collections.Specialized.StringCollection { item.TargetPath });
                     dropEffectStream = new MemoryStream(BitConverter.GetBytes((int)2));
@@ -1129,15 +1299,17 @@ namespace DeskCategory
 
                 DragDropEffects resultEffect = DragDrop.DoDragDrop(dragSource, data, DragDropEffects.Move);
 
+                if (isClosed) return;
+
                 if (!dragCancelled && (host == null || !host.WasInternalDropHandled()))
                 {
                     Win32Interop.POINT dropPt;
                     Win32Interop.GetCursorPos(out dropPt);
-                    bool overAnyFence = host != null && host.IsScreenPointOverAnyFence(dropPt);
-                    if (!overAnyFence)
+                    bool overAnyGroup = host != null && host.IsScreenPointOverAnyGroup(dropPt);
+                    if (!overAnyGroup)
                     {
                         bool droppedOnDesktopSurface = Win32Interop.IsPointOnBlankDesktop(dropPt);
-                        if (model.Kind == FenceKind.Virtual && (resultEffect != DragDropEffects.None || droppedOnDesktopSurface))
+                        if (model.Kind == GroupKind.Virtual && (resultEffect != DragDropEffects.None || droppedOnDesktopSurface))
                         {
                             if (isSystemShellItem)
                             {
@@ -1179,7 +1351,7 @@ namespace DeskCategory
                                 if (host != null) host.SaveConfig();
                             }
                         }
-                        else if (model.Kind == FenceKind.FolderPortal)
+                        else if (model.Kind == GroupKind.LinkedFolder)
                         {
                             RefreshItems();
                         }
@@ -1198,23 +1370,23 @@ namespace DeskCategory
                     uiElem.QueryContinueDrag -= qHandler;
                 }
                 isInternalDragging = false;
-                if (pendingPortalRefreshAfterDrag && !isClosed)
+                if (pendingFolderRefreshAfterDrag && !isClosed)
                 {
-                    pendingPortalRefreshAfterDrag = false;
+                    pendingFolderRefreshAfterDrag = false;
                     RefreshItems();
                 }
             }
         }
 
-        private void ExecuteOpenItem(FenceItemModel item)
+        private void ExecuteOpenItem(GroupItemModel item)
         {
             if (item == null || string.IsNullOrWhiteSpace(item.TargetPath)) return;
 
-            if (model.Kind == FenceKind.FolderPortal &&
+            if (model.Kind == GroupKind.LinkedFolder &&
                 Win32Interop.IsSafeLocalDirectoryPath(item.TargetPath) &&
                 Directory.Exists(item.TargetPath))
             {
-                NavigatePortalInto(item.TargetPath);
+                NavigateFolderInto(item.TargetPath);
                 return;
             }
 
@@ -1224,90 +1396,90 @@ namespace DeskCategory
             }
             catch (Exception ex)
             {
-                MessageBox.Show(Loc.Tf("fence.open_failed", ex.Message), Loc.T("app.name"), MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(Loc.Tf("group.open_failed", ex.Message), Loc.T("app.name"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
-        private void NavigatePortalInto(string subfolderPath)
+        private void NavigateFolderInto(string subfolderPath)
         {
             if (!Win32Interop.IsSafeLocalDirectoryPath(subfolderPath) || !Directory.Exists(subfolderPath)) return;
-            portalNavStack.Push(currentPortalPath);
-            currentPortalPath = subfolderPath;
-            SetupPortalWatcher();
+            folderNavStack.Push(currentFolderPath);
+            currentFolderPath = subfolderPath;
+            SetupLinkedFolderWatcher();
             UpdateHeaderTexts();
             RefreshItems();
         }
 
-        private void NavigatePortalBack()
+        private void NavigateFolderBack()
         {
-            if (portalNavStack.Count == 0) return;
-            currentPortalPath = portalNavStack.Pop();
-            SetupPortalWatcher();
+            if (folderNavStack.Count == 0) return;
+            currentFolderPath = folderNavStack.Pop();
+            SetupLinkedFolderWatcher();
             UpdateHeaderTexts();
             RefreshItems();
         }
 
-        private void SetupPortalWatcher()
+        private void SetupLinkedFolderWatcher()
         {
-            StopPortalWatcher();
-            if (isClosed || model.Kind != FenceKind.FolderPortal ||
-                !Win32Interop.IsSafeLocalDirectoryPath(currentPortalPath) ||
-                !Directory.Exists(currentPortalPath))
+            StopLinkedFolderWatcher();
+            if (isClosed || model.Kind != GroupKind.LinkedFolder ||
+                !Win32Interop.IsSafeLocalDirectoryPath(currentFolderPath) ||
+                !Directory.Exists(currentFolderPath))
             {
                 return;
             }
 
             try
             {
-                portalWatcher = new FileSystemWatcher(currentPortalPath);
-                portalWatcher.IncludeSubdirectories = false;
-                portalWatcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size;
-                FileSystemEventHandler onChanged = (s, e) => SchedulePortalRefresh();
-                RenamedEventHandler onRenamed = (s, e) => SchedulePortalRefresh();
-                portalWatcher.Created += onChanged;
-                portalWatcher.Deleted += onChanged;
-                portalWatcher.Changed += onChanged;
-                portalWatcher.Renamed += onRenamed;
-                portalWatcher.Error += (s, e) =>
+                folderWatcher = new FileSystemWatcher(currentFolderPath);
+                folderWatcher.IncludeSubdirectories = false;
+                folderWatcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size;
+                FileSystemEventHandler onChanged = (s, e) => ScheduleLinkedFolderRefresh();
+                RenamedEventHandler onRenamed = (s, e) => ScheduleLinkedFolderRefresh();
+                folderWatcher.Created += onChanged;
+                folderWatcher.Deleted += onChanged;
+                folderWatcher.Changed += onChanged;
+                folderWatcher.Renamed += onRenamed;
+                folderWatcher.Error += (s, e) =>
                 {
                     if (!isClosed && !Dispatcher.HasShutdownStarted)
                     {
                         Dispatcher.BeginInvoke((Action)(() =>
                         {
-                            if (!isClosed) StopPortalWatcher();
+                            if (!isClosed) StopLinkedFolderWatcher();
                         }));
                     }
                 };
-                portalWatcher.EnableRaisingEvents = true;
+                folderWatcher.EnableRaisingEvents = true;
             }
             catch
             {
-                portalWatcher = null;
+                folderWatcher = null;
             }
         }
 
-        private void StopPortalWatcher()
+        private void StopLinkedFolderWatcher()
         {
-            if (portalWatcher != null)
+            if (folderWatcher != null)
             {
                 try
                 {
-                    portalWatcher.EnableRaisingEvents = false;
-                    portalWatcher.Dispose();
+                    folderWatcher.EnableRaisingEvents = false;
+                    folderWatcher.Dispose();
                 }
                 catch { }
-                portalWatcher = null;
+                folderWatcher = null;
             }
         }
 
-        private void SchedulePortalRefresh()
+        private void ScheduleLinkedFolderRefresh()
         {
             if (isClosed || Dispatcher.HasShutdownStarted) return;
             Dispatcher.BeginInvoke((Action)(() =>
             {
                 if (isClosed || Dispatcher.HasShutdownStarted) return;
-                portalRefreshDebounce.Stop();
-                portalRefreshDebounce.Start();
+                folderRefreshDebounce.Stop();
+                folderRefreshDebounce.Start();
             }));
         }
 
@@ -1317,6 +1489,7 @@ namespace DeskCategory
         {
             if (e.ClickCount == 2)
             {
+                headerBorder.Cursor = null;
                 ToggleRollUp();
                 e.Handled = true;
                 return;
@@ -1326,6 +1499,7 @@ namespace DeskCategory
             if (PresentationSource.FromVisual(this) == null) return;
 
             isDraggingWindow = true;
+            headerBorder.Cursor = Cursors.SizeAll;
             dragStartScreen = PointToScreen(e.GetPosition(this));
             dragStartWindowRect = new Rect(Left, Top, Width, Height);
             headerBorder.CaptureMouse();
@@ -1340,6 +1514,8 @@ namespace DeskCategory
             if (src == null || src.CompositionTarget == null)
             {
                 isDraggingWindow = false;
+                headerBorder.Cursor = null;
+                if (headerBorder.IsMouseCaptured) headerBorder.ReleaseMouseCapture();
                 return;
             }
 
@@ -1359,9 +1535,9 @@ namespace DeskCategory
                 newTop = Math.Round(newTop / config.GridSize) * config.GridSize;
             }
 
-            if (config.SnapToFences && host != null)
+            if (config.SnapToGroups && host != null)
             {
-                Point snapped = host.SnapFencePosition(this, new Rect(newLeft, newTop, Width, Height));
+                Point snapped = host.SnapGroupPosition(this, new Rect(newLeft, newTop, Width, Height));
                 newLeft = snapped.X;
                 newTop = snapped.Y;
             }
@@ -1372,9 +1548,10 @@ namespace DeskCategory
 
         private void Header_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
+            headerBorder.Cursor = null;
             if (!isDraggingWindow) return;
             isDraggingWindow = false;
-            headerBorder.ReleaseMouseCapture();
+            if (headerBorder.IsMouseCaptured) headerBorder.ReleaseMouseCapture();
             if (host != null && !isPreviewMode) host.SaveConfig();
         }
 
@@ -1391,6 +1568,11 @@ namespace DeskCategory
             }
             SyncBoundsFromModel();
             UpdateHeaderTexts();
+            if (IsLoaded && !isPreviewMode)
+            {
+                IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                Win32Interop.SetBlurBehind(hwnd, config.EnableBlur);
+            }
             if (host != null && !isPreviewMode) host.SaveConfig();
         }
 
@@ -1400,6 +1582,7 @@ namespace DeskCategory
             if (model.IsRolledUp && config.EnableHoverUnroll && !isHoverExpanded && !isPreviewMode)
             {
                 isHoverExpanded = true;
+                UpdateResizeChrome();
                 isApplyingProgrammaticBounds = true;
                 try
                 {
@@ -1408,6 +1591,11 @@ namespace DeskCategory
                 finally
                 {
                     isApplyingProgrammaticBounds = false;
+                }
+                if (IsLoaded)
+                {
+                    IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                    Win32Interop.SetBlurBehind(hwnd, config.EnableBlur);
                 }
             }
         }
@@ -1428,6 +1616,7 @@ namespace DeskCategory
             if (isHoverExpanded && !IsMouseOver && !isContextMenuOpen && !isInternalDragging)
             {
                 isHoverExpanded = false;
+                UpdateResizeChrome();
                 isApplyingProgrammaticBounds = true;
                 try
                 {
@@ -1438,6 +1627,7 @@ namespace DeskCategory
                     isApplyingProgrammaticBounds = false;
                 }
                 IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                Win32Interop.SetBlurBehind(hwnd, config.EnableBlur);
                 Win32Interop.SendToDesktopBottom(hwnd);
             }
         }
@@ -1446,17 +1636,32 @@ namespace DeskCategory
 
         #region Drag & Drop
 
+        private void HideDropIndicators()
+        {
+            if (dropOverlayBorder != null) dropOverlayBorder.Visibility = Visibility.Collapsed;
+            if (insertIndicatorCanvas != null) insertIndicatorCanvas.Visibility = Visibility.Collapsed;
+        }
+
         private void Content_DragOver(object sender, DragEventArgs e)
         {
+            if (config.LockLayout)
+            {
+                HideDropIndicators();
+                e.Effects = DragDropEffects.None;
+                e.Handled = true;
+                return;
+            }
+
+            bool accepted = false;
             if (e.Data.GetDataPresent(DragFormat))
             {
-                dropOverlayBorder.Visibility = Visibility.Visible;
+                accepted = true;
                 e.Effects = DragDropEffects.Move;
             }
             else if (e.Data.GetDataPresent(DataFormats.FileDrop) ||
-                     (model.Kind == FenceKind.Virtual && e.Data.GetDataPresent("Shell IDList Array")))
+                     (model.Kind == GroupKind.Virtual && e.Data.GetDataPresent("Shell IDList Array")))
             {
-                dropOverlayBorder.Visibility = Visibility.Visible;
+                accepted = true;
                 DragDropEffects desired = (e.KeyStates & DragDropKeyStates.ShiftKey) == DragDropKeyStates.ShiftKey
                     ? DragDropEffects.Move
                     : DragDropEffects.Copy;
@@ -1477,13 +1682,29 @@ namespace DeskCategory
             {
                 e.Effects = DragDropEffects.None;
             }
+
+            if (accepted)
+            {
+                dropOverlayBorder.Visibility = Visibility.Visible;
+                UpdateDropInsertIndicator(e.GetPosition(itemsHostPanel));
+            }
+            else
+            {
+                HideDropIndicators();
+            }
             e.Handled = true;
         }
 
         private void Content_Drop(object sender, DragEventArgs e)
         {
-            dropOverlayBorder.Visibility = Visibility.Collapsed;
+            HideDropIndicators();
             e.Handled = true;
+            if (config.LockLayout) return;
+
+            Point panelDropPt = e.GetPosition(itemsHostPanel);
+            int? insertIdx = model.Kind == GroupKind.Virtual && itemsHostPanel.Children.Count > 0
+                ? (int?)ComputeDropInsertIndex(panelDropPt)
+                : null;
 
             if (e.Data.GetDataPresent(DragFormat) && host != null)
             {
@@ -1491,7 +1712,7 @@ namespace DeskCategory
                 InternalDragPayload payload = host.ConsumeInternalDragPayload(token);
                 if (payload != null)
                 {
-                    HandleInternalDrop(payload.SourceFenceId, payload.ItemId, payload.TargetPath, e.GetPosition(itemsHostPanel));
+                    HandleInternalDrop(payload.SourceGroupId, payload.ItemId, payload.TargetPath, panelDropPt);
                     return;
                 }
             }
@@ -1501,12 +1722,12 @@ namespace DeskCategory
                 string[] paths = e.Data.GetData(DataFormats.FileDrop) as string[];
                 if (paths != null && paths.Length > 0)
                 {
-                    HandleExternalFileDrop(paths, (e.KeyStates & DragDropKeyStates.ShiftKey) == DragDropKeyStates.ShiftKey);
+                    HandleExternalFileDrop(paths, (e.KeyStates & DragDropKeyStates.ShiftKey) == DragDropKeyStates.ShiftKey, insertIdx);
                     return;
                 }
             }
 
-            if (model.Kind == FenceKind.Virtual && e.Data.GetDataPresent("Shell IDList Array"))
+            if (model.Kind == GroupKind.Virtual && e.Data.GetDataPresent("Shell IDList Array"))
             {
                 using (var ms = e.Data.GetData("Shell IDList Array") as MemoryStream)
                 {
@@ -1515,87 +1736,251 @@ namespace DeskCategory
                         List<string> shellPaths = Win32Interop.ExtractPathsFromShellIdList(ms);
                         if (shellPaths.Count > 0)
                         {
-                            HandleExternalFileDrop(shellPaths.ToArray(), false);
+                            HandleExternalFileDrop(shellPaths.ToArray(), false, insertIdx);
                         }
                     }
                 }
             }
         }
 
-        private void HandleInternalDrop(string srcFenceId, string itemId, string targetPath, Point dropPoint)
+        private void HandleInternalDrop(string srcGroupId, string itemId, string targetPath, Point dropPoint)
         {
             if (host != null) host.MarkInternalDropHandled();
 
-            if (model.Kind == FenceKind.Virtual)
+            if (model.Kind == GroupKind.Virtual)
             {
-                if (string.Equals(srcFenceId, model.Id, StringComparison.OrdinalIgnoreCase))
+                int insertIdx = ComputeDropInsertIndex(dropPoint);
+                if (string.Equals(srcGroupId, model.Id, StringComparison.OrdinalIgnoreCase))
                 {
                     int oldIdx = model.Items.FindIndex(x => x.Id == itemId);
                     if (oldIdx >= 0)
                     {
-                        FenceItemModel moving = model.Items[oldIdx];
-                        int insertIdx = ComputeDropInsertIndex(dropPoint);
+                        GroupItemModel moving = model.Items[oldIdx];
                         model.Items.RemoveAt(oldIdx);
                         if (insertIdx > oldIdx) insertIdx--;
                         insertIdx = Math.Max(0, Math.Min(model.Items.Count, insertIdx));
                         model.Items.Insert(insertIdx, moving);
-                        model.SortField = FenceSortField.Manual;
+                        model.SortField = GroupSortField.Manual;
                         RefreshItems();
                         if (host != null) host.SaveConfig();
                     }
                 }
                 else if (host != null)
                 {
-                    FenceWindow srcWin = host.FindFenceWindow(srcFenceId);
-                    if (srcWin != null && srcWin.Model.Kind == FenceKind.Virtual)
+                    GroupWindow srcWin = host.FindGroupWindow(srcGroupId);
+                    if (srcWin != null && srcWin.Model.Kind == GroupKind.Virtual)
                     {
-                        FenceItemModel moved = srcWin.RemoveItemById(itemId);
+                        GroupItemModel moved = srcWin.RemoveItemById(itemId);
                         if (moved != null)
                         {
-                            AddVirtualPathIfMissing(moved.TargetPath, moved.DisplayName, moved.OriginalDesktopPath);
+                            InsertVirtualPathIfMissing(moved.TargetPath, moved.DisplayName, moved.OriginalDesktopPath, insertIdx);
+                            model.SortField = GroupSortField.Manual;
                             RefreshItems();
                             host.SaveConfig();
                         }
                     }
                     else
                     {
-                        AddVirtualPathIfMissing(targetPath, null, null);
+                        InsertVirtualPathIfMissing(targetPath, null, null, insertIdx);
+                        model.SortField = GroupSortField.Manual;
                         RefreshItems();
                         host.SaveConfig();
                     }
                 }
             }
-            else if (model.Kind == FenceKind.FolderPortal)
+            else if (model.Kind == GroupKind.LinkedFolder)
             {
-                if (!string.Equals(srcFenceId, model.Id, StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(srcGroupId, model.Id, StringComparison.OrdinalIgnoreCase))
                 {
-                    CopyOrMoveIntoPortal(new string[] { targetPath }, false);
+                    CopyOrMoveIntoLinkedFolder(new string[] { targetPath }, false);
                 }
             }
+        }
+
+        private void UpdateDropInsertIndicator(Point panelDropPt)
+        {
+            if (model.Kind != GroupKind.Virtual || itemsHostPanel == null || itemsHostPanel.Children.Count == 0)
+            {
+                insertIndicatorCanvas.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            Point p1Panel;
+            Point p2Panel;
+            ComputeDropInsertGeometry(panelDropPt, out p1Panel, out p2Panel);
+
+            Point p1Content = itemsHostPanel.TranslatePoint(p1Panel, contentGrid);
+            Point p2Content = itemsHostPanel.TranslatePoint(p2Panel, contentGrid);
+            insertIndicatorLine.X1 = p1Content.X;
+            insertIndicatorLine.Y1 = p1Content.Y;
+            insertIndicatorLine.X2 = p2Content.X;
+            insertIndicatorLine.Y2 = p2Content.Y;
+            insertIndicatorCanvas.Visibility = Visibility.Visible;
         }
 
         private int ComputeDropInsertIndex(Point dropPoint)
         {
-            for (int i = 0; i < itemsHostPanel.Children.Count; i++)
+            Point unused1;
+            Point unused2;
+            return ComputeDropInsertGeometry(dropPoint, out unused1, out unused2);
+        }
+
+        private int ComputeDropInsertGeometry(Point dropPoint, out Point barStart, out Point barEnd)
+        {
+            barStart = new Point(0, 0);
+            barEnd = new Point(0, 0);
+
+            int childCount = itemsHostPanel.Children.Count;
+            if (childCount == 0)
+            {
+                return model.Items.Count;
+            }
+
+            var visualBounds = new List<Rect>(childCount);
+            var visualElems = new List<FrameworkElement>(childCount);
+            for (int i = 0; i < childCount; i++)
             {
                 var elem = itemsHostPanel.Children[i] as FrameworkElement;
                 if (elem == null) continue;
                 Point topLeft = elem.TranslatePoint(new Point(0, 0), itemsHostPanel);
-                Rect bounds = new Rect(topLeft, new Size(elem.ActualWidth, elem.ActualHeight));
-                if (bounds.Contains(dropPoint))
+                double w = elem.ActualWidth > 0 ? elem.ActualWidth : elem.DesiredSize.Width;
+                double h = elem.ActualHeight > 0 ? elem.ActualHeight : elem.DesiredSize.Height;
+                visualElems.Add(elem);
+                visualBounds.Add(new Rect(topLeft, new Size(w, h)));
+            }
+
+            if (visualBounds.Count == 0)
+            {
+                return model.Items.Count;
+            }
+
+            int visualInsertSlot = visualBounds.Count;
+            bool isCompact = (itemsHostPanel is StackPanel);
+
+            if (isCompact)
+            {
+                bool found = false;
+                for (int i = 0; i < visualBounds.Count; i++)
                 {
-                    return i;
+                    Rect r = visualBounds[i];
+                    double midY = r.Top + r.Height * 0.5;
+                    if (dropPoint.Y < midY)
+                    {
+                        visualInsertSlot = i;
+                        double barY = (i == 0)
+                            ? Math.Max(1.0, r.Top - 1.0)
+                            : (visualBounds[i - 1].Bottom + r.Top) * 0.5;
+                        barStart = new Point(r.Left + 4.0, barY);
+                        barEnd = new Point(r.Left + Math.Max(24.0, r.Width - 4.0), barY);
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found)
+                {
+                    Rect last = visualBounds[visualBounds.Count - 1];
+                    visualInsertSlot = visualBounds.Count;
+                    double barY = last.Bottom + 1.0;
+                    barStart = new Point(last.Left + 4.0, barY);
+                    barEnd = new Point(last.Left + Math.Max(24.0, last.Width - 4.0), barY);
                 }
             }
-            return model.Items.Count;
+            else
+            {
+                var rows = new List<List<int>>();
+                double currentRowTop = visualBounds[0].Top;
+                var currentRow = new List<int> { 0 };
+                for (int i = 1; i < visualBounds.Count; i++)
+                {
+                    if (Math.Abs(visualBounds[i].Top - currentRowTop) <= 8.0)
+                    {
+                        currentRow.Add(i);
+                    }
+                    else
+                    {
+                        rows.Add(currentRow);
+                        currentRowTop = visualBounds[i].Top;
+                        currentRow = new List<int> { i };
+                    }
+                }
+                rows.Add(currentRow);
+
+                List<int> targetRow = rows[rows.Count - 1];
+                double bestRowDist = double.MaxValue;
+                foreach (List<int> row in rows)
+                {
+                    double rowTop = double.MaxValue;
+                    double rowBottom = double.MinValue;
+                    foreach (int idx in row)
+                    {
+                        if (visualBounds[idx].Top < rowTop) rowTop = visualBounds[idx].Top;
+                        if (visualBounds[idx].Bottom > rowBottom) rowBottom = visualBounds[idx].Bottom;
+                    }
+                    double rowCenterY = (rowTop + rowBottom) * 0.5;
+                    double dist = (dropPoint.Y >= rowTop - 4.0 && dropPoint.Y <= rowBottom + 4.0)
+                        ? 0.0
+                        : Math.Abs(dropPoint.Y - rowCenterY);
+                    if (dist < bestRowDist)
+                    {
+                        bestRowDist = dist;
+                        targetRow = row;
+                        if (dist == 0.0) break;
+                    }
+                }
+
+                bool placedInRow = false;
+                for (int k = 0; k < targetRow.Count; k++)
+                {
+                    int idx = targetRow[k];
+                    Rect r = visualBounds[idx];
+                    double centerX = r.Left + r.Width * 0.5;
+                    if (dropPoint.X < centerX)
+                    {
+                        visualInsertSlot = idx;
+                        double barX = (k == 0)
+                            ? Math.Max(1.0, r.Left - 2.0)
+                            : (visualBounds[targetRow[k - 1]].Right + r.Left) * 0.5;
+                        barStart = new Point(barX, r.Top + 4.0);
+                        barEnd = new Point(barX, r.Bottom - 4.0);
+                        placedInRow = true;
+                        break;
+                    }
+                }
+                if (!placedInRow)
+                {
+                    int lastIdx = targetRow[targetRow.Count - 1];
+                    Rect lastRect = visualBounds[lastIdx];
+                    visualInsertSlot = lastIdx + 1;
+                    double barX = lastRect.Right + 2.0;
+                    barStart = new Point(barX, lastRect.Top + 4.0);
+                    barEnd = new Point(barX, lastRect.Bottom - 4.0);
+                }
+            }
+
+            if (visualInsertSlot <= 0)
+            {
+                var firstItem = visualElems[0].Tag as GroupItemModel;
+                int firstModelIdx = firstItem != null ? model.Items.FindIndex(x => x.Id == firstItem.Id) : 0;
+                return Math.Max(0, firstModelIdx);
+            }
+            if (visualInsertSlot >= visualElems.Count)
+            {
+                var lastItem = visualElems[visualElems.Count - 1].Tag as GroupItemModel;
+                int lastModelIdx = lastItem != null ? model.Items.FindIndex(x => x.Id == lastItem.Id) : model.Items.Count - 1;
+                return lastModelIdx >= 0 ? Math.Min(model.Items.Count, lastModelIdx + 1) : model.Items.Count;
+            }
+
+            var targetItem = visualElems[visualInsertSlot].Tag as GroupItemModel;
+            int targetModelIdx = targetItem != null ? model.Items.FindIndex(x => x.Id == targetItem.Id) : -1;
+            return targetModelIdx >= 0 ? targetModelIdx : model.Items.Count;
         }
 
-        public FenceItemModel RemoveItemById(string itemId)
+        public GroupItemModel RemoveItemById(string itemId)
         {
             int idx = model.Items.FindIndex(x => x.Id == itemId);
             if (idx >= 0)
             {
-                FenceItemModel item = model.Items[idx];
+                GroupItemModel item = model.Items[idx];
                 model.Items.RemoveAt(idx);
                 RefreshItems();
                 return item;
@@ -1605,23 +1990,46 @@ namespace DeskCategory
 
         public void AddVirtualPathIfMissing(string path, string customDisplayName, string originalDesktopPath)
         {
-            if (string.IsNullOrWhiteSpace(path) || !Win32Interop.IsSafeLocalOrShellPath(path)) return;
-            if (model.Items.Any(x => string.Equals(x.TargetPath, path, StringComparison.OrdinalIgnoreCase))) return;
+            InsertVirtualPathIfMissing(path, customDisplayName, originalDesktopPath, null);
+        }
 
-            model.Items.Add(new FenceItemModel
+        public bool InsertVirtualPathIfMissing(string path, string customDisplayName, string originalDesktopPath, int? insertIndex)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !Win32Interop.IsSafeLocalOrShellPath(path)) return false;
+            if (model.Items.Any(x => string.Equals(x.TargetPath, path, StringComparison.OrdinalIgnoreCase))) return false;
+
+            var newItem = new GroupItemModel
             {
                 TargetPath = path,
                 DisplayName = string.IsNullOrWhiteSpace(customDisplayName)
                     ? Win32Interop.GetCleanDisplayName(path)
                     : customDisplayName,
                 OriginalDesktopPath = originalDesktopPath
-            });
+            };
+
+            if (insertIndex.HasValue)
+            {
+                int idx = Math.Max(0, Math.Min(model.Items.Count, insertIndex.Value));
+                model.Items.Insert(idx, newItem);
+            }
+            else
+            {
+                model.Items.Add(newItem);
+            }
+            return true;
         }
 
         private void HandleExternalFileDrop(string[] paths, bool move)
         {
-            if (model.Kind == FenceKind.Virtual)
+            HandleExternalFileDrop(paths, move, null);
+        }
+
+        private void HandleExternalFileDrop(string[] paths, bool move, int? insertIndex)
+        {
+            if (model.Kind == GroupKind.Virtual)
             {
+                int? nextIdx = insertIndex;
+                bool insertedAnyPositional = false;
                 foreach (string p in paths)
                 {
                     if (!Win32Interop.IsSafeLocalOrShellPath(p))
@@ -1630,10 +2038,11 @@ namespace DeskCategory
                         continue;
                     }
 
+                    bool added = false;
                     if (Win32Interop.IsShellClsidPath(p))
                     {
                         string clsid = Win32Interop.ExtractClsidFromShellPath(p);
-                        AddVirtualPathIfMissing(p, Win32Interop.GetShellClsidDisplayName(p), p);
+                        added = InsertVirtualPathIfMissing(p, Win32Interop.GetShellClsidDisplayName(p), p, nextIdx);
                         Win32Interop.SetSystemDesktopIconVisible(clsid, false);
                     }
                     else if (ConfigManager.IsPathOnWindowsDesktop(p))
@@ -1641,7 +2050,7 @@ namespace DeskCategory
                         string errMsg;
                         string finalPath = ConfigManager.MoveFromDesktopToStorage(p, out errMsg);
                         string origPath = string.Equals(finalPath, p, StringComparison.OrdinalIgnoreCase) ? null : p;
-                        AddVirtualPathIfMissing(finalPath, Win32Interop.GetCleanDisplayName(p), origPath);
+                        added = InsertVirtualPathIfMissing(finalPath, Win32Interop.GetCleanDisplayName(p), origPath, nextIdx);
                         if (!string.IsNullOrEmpty(errMsg) && host != null)
                         {
                             host.NotifyInfo(errMsg);
@@ -1649,21 +2058,31 @@ namespace DeskCategory
                     }
                     else
                     {
-                        AddVirtualPathIfMissing(p, null, null);
+                        added = InsertVirtualPathIfMissing(p, null, null, nextIdx);
                     }
+
+                    if (added && nextIdx.HasValue)
+                    {
+                        nextIdx = nextIdx.Value + 1;
+                        insertedAnyPositional = true;
+                    }
+                }
+                if (insertedAnyPositional)
+                {
+                    model.SortField = GroupSortField.Manual;
                 }
                 RefreshItems();
                 if (host != null) host.SaveConfig();
             }
-            else if (model.Kind == FenceKind.FolderPortal)
+            else if (model.Kind == GroupKind.LinkedFolder)
             {
-                CopyOrMoveIntoPortal(paths, move);
+                CopyOrMoveIntoLinkedFolder(paths, move);
             }
         }
 
-        private void CopyOrMoveIntoPortal(string[] paths, bool move)
+        private void CopyOrMoveIntoLinkedFolder(string[] paths, bool move)
         {
-            if (!Win32Interop.IsSafeLocalDirectoryPath(currentPortalPath) || !Directory.Exists(currentPortalPath)) return;
+            if (!Win32Interop.IsSafeLocalDirectoryPath(currentFolderPath) || !Directory.Exists(currentFolderPath)) return;
 
             foreach (string src in paths)
             {
@@ -1672,7 +2091,7 @@ namespace DeskCategory
                 {
                     string name = Win32Interop.SafeGetFileName(src);
                     if (string.IsNullOrEmpty(name)) continue;
-                    string dest = Path.Combine(currentPortalPath, name);
+                    string dest = Path.Combine(currentFolderPath, name);
                     if (string.Equals(src, dest, StringComparison.OrdinalIgnoreCase)) continue;
 
                     bool shouldMove = move || ConfigManager.IsPathOnWindowsDesktop(src);
@@ -1714,7 +2133,7 @@ namespace DeskCategory
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(Loc.Tf("fence.file_op_failed", ex.Message), Loc.T("app.name"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show(Loc.Tf("group.file_op_failed", ex.Message), Loc.T("app.name"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             }
             RefreshItems();
@@ -1726,21 +2145,21 @@ namespace DeskCategory
 
         private void Content_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
         {
-            ShowFenceMenu(scrollViewer);
+            ShowGroupMenu(scrollViewer);
             e.Handled = true;
         }
 
         private void ShowSortMenu(UIElement target)
         {
             var menu = new ContextMenu();
-            if (model.Kind == FenceKind.Virtual)
+            if (model.Kind == GroupKind.Virtual)
             {
-                AddSortItem(menu, Loc.T("sort.manual"), FenceSortField.Manual);
+                AddSortItem(menu, Loc.T("sort.manual"), GroupSortField.Manual);
             }
-            AddSortItem(menu, Loc.T("sort.name"), FenceSortField.Name);
-            AddSortItem(menu, Loc.T("sort.type"), FenceSortField.Type);
-            AddSortItem(menu, Loc.T("sort.date"), FenceSortField.DateModified);
-            AddSortItem(menu, Loc.T("sort.size"), FenceSortField.Size);
+            AddSortItem(menu, Loc.T("sort.name"), GroupSortField.Name);
+            AddSortItem(menu, Loc.T("sort.type"), GroupSortField.Type);
+            AddSortItem(menu, Loc.T("sort.date"), GroupSortField.DateModified);
+            AddSortItem(menu, Loc.T("sort.size"), GroupSortField.Size);
             menu.Items.Add(new Separator());
             var miDesc = new MenuItem
             {
@@ -1759,7 +2178,7 @@ namespace DeskCategory
             OpenContextMenuSafe(menu, target);
         }
 
-        private void AddSortItem(ContextMenu menu, string label, FenceSortField field)
+        private void AddSortItem(ContextMenu menu, string label, GroupSortField field)
         {
             var mi = new MenuItem
             {
@@ -1776,21 +2195,21 @@ namespace DeskCategory
             menu.Items.Add(mi);
         }
 
-        private void ShowFenceMenu(UIElement target)
+        private void ShowGroupMenu(UIElement target)
         {
             var menu = new ContextMenu();
 
-            var miAddFiles = new MenuItem { Header = Loc.T("fmenu.add_files") };
+            var miAddFiles = new MenuItem { Header = Loc.T("gmenu.add_files"), IsEnabled = !config.LockLayout };
             miAddFiles.Click += (s, e) => PromptAddFiles();
             menu.Items.Add(miAddFiles);
 
-            var miAddFolder = new MenuItem { Header = Loc.T("fmenu.add_folder") };
+            var miAddFolder = new MenuItem { Header = Loc.T("gmenu.add_folder"), IsEnabled = !config.LockLayout };
             miAddFolder.Click += (s, e) => PromptAddFolder();
             menu.Items.Add(miAddFolder);
 
-            if (model.Kind == FenceKind.Virtual)
+            if (model.Kind == GroupKind.Virtual)
             {
-                var miAddSys = new MenuItem { Header = Loc.T("fmenu.add_sys") };
+                var miAddSys = new MenuItem { Header = Loc.T("gmenu.add_sys"), IsEnabled = !config.LockLayout };
                 foreach (Win32Interop.SystemDesktopItemInfo sysInfo in Win32Interop.GetStandardSystemDesktopItems())
                 {
                     Win32Interop.SystemDesktopItemInfo capturedSys = sysInfo;
@@ -1812,14 +2231,14 @@ namespace DeskCategory
                 menu.Items.Add(miAddSys);
             }
 
-            if (model.Kind == FenceKind.FolderPortal)
+            if (model.Kind == GroupKind.LinkedFolder)
             {
-                var miOpenExplorer = new MenuItem { Header = Loc.T("fmenu.open_portal_explorer") };
+                var miOpenExplorer = new MenuItem { Header = Loc.T("gmenu.open_folder_explorer") };
                 miOpenExplorer.Click += (s, e) =>
                 {
-                    if (Win32Interop.IsSafeLocalDirectoryPath(currentPortalPath) && Directory.Exists(currentPortalPath))
+                    if (Win32Interop.IsSafeLocalDirectoryPath(currentFolderPath) && Directory.Exists(currentFolderPath))
                     {
-                        try { Win32Interop.OpenItem(currentPortalPath, false); } catch { }
+                        try { Win32Interop.OpenItem(currentFolderPath, false); } catch { }
                     }
                 };
                 menu.Items.Add(miOpenExplorer);
@@ -1827,10 +2246,10 @@ namespace DeskCategory
 
             menu.Items.Add(new Separator());
 
-            var miRename = new MenuItem { Header = Loc.T("fmenu.rename") };
+            var miRename = new MenuItem { Header = Loc.T("gmenu.rename"), IsEnabled = !config.LockLayout };
             miRename.Click += (s, e) =>
             {
-                string input = InputDialog.Show(Loc.T("fmenu.rename_title"), Loc.T("fmenu.rename_prompt"), model.Title, this);
+                string input = InputDialog.Show(Loc.T("gmenu.rename_title"), Loc.T("gmenu.rename_prompt"), model.Title, this);
                 if (!string.IsNullOrWhiteSpace(input))
                 {
                     model.Title = input.Trim();
@@ -1840,23 +2259,23 @@ namespace DeskCategory
             };
             menu.Items.Add(miRename);
 
-            var miStyle = new MenuItem { Header = Loc.T("fmenu.style") };
+            var miStyle = new MenuItem { Header = Loc.T("gmenu.style") };
             miStyle.Click += (s, e) =>
             {
-                if (host != null) host.OpenFenceStyleDialog(this);
+                if (host != null) host.OpenGroupStyleDialog(this);
             };
             menu.Items.Add(miStyle);
 
             var miRoll = new MenuItem
             {
-                Header = model.IsRolledUp ? Loc.T("fmenu.expand") : Loc.T("fmenu.rollup")
+                Header = model.IsRolledUp ? Loc.T("gmenu.expand") : Loc.T("gmenu.rollup")
             };
             miRoll.Click += (s, e) => ToggleRollUp();
             menu.Items.Add(miRoll);
 
             var miLock = new MenuItem
             {
-                Header = Loc.T("fmenu.lock"),
+                Header = Loc.T("gmenu.lock"),
                 IsCheckable = true,
                 IsChecked = config.LockLayout
             };
@@ -1868,36 +2287,36 @@ namespace DeskCategory
 
             menu.Items.Add(new Separator());
 
-            var miNewVirtual = new MenuItem { Header = Loc.T("fmenu.new_virtual") };
-            miNewVirtual.Click += (s, e) => { if (host != null) host.CreateNewFenceInteractive(FenceKind.Virtual, null); };
+            var miNewVirtual = new MenuItem { Header = Loc.T("gmenu.new_virtual") };
+            miNewVirtual.Click += (s, e) => { if (host != null) host.CreateNewGroupInteractive(GroupKind.Virtual, null); };
             menu.Items.Add(miNewVirtual);
 
-            var miNewPortal = new MenuItem { Header = Loc.T("fmenu.new_portal") };
-            miNewPortal.Click += (s, e) => { if (host != null) host.CreateNewFenceInteractive(FenceKind.FolderPortal, null); };
-            menu.Items.Add(miNewPortal);
+            var miNewLinkedFolder = new MenuItem { Header = Loc.T("gmenu.new_folder") };
+            miNewLinkedFolder.Click += (s, e) => { if (host != null) host.CreateNewGroupInteractive(GroupKind.LinkedFolder, null); };
+            menu.Items.Add(miNewLinkedFolder);
 
             menu.Items.Add(new Separator());
 
-            var miDelete = new MenuItem { Header = Loc.T("fmenu.remove") };
+            var miDelete = new MenuItem { Header = Loc.T("gmenu.remove"), IsEnabled = !config.LockLayout };
             miDelete.Click += (s, e) =>
             {
-                int storedCount = model.Kind == FenceKind.Virtual
+                int storedCount = model.Kind == GroupKind.Virtual
                     ? model.Items.Count(it => ConfigManager.IsPathInDesktopStorage(it.TargetPath) || Win32Interop.IsShellClsidPath(it.TargetPath))
                     : 0;
                 string msg;
-                if (model.Kind == FenceKind.Virtual)
+                if (model.Kind == GroupKind.Virtual)
                 {
                     msg = storedCount > 0
-                        ? Loc.Tf("fmenu.remove_confirm_stored", model.Title, storedCount)
-                        : Loc.Tf("fmenu.remove_confirm_virtual", model.Title);
+                        ? Loc.Tf("gmenu.remove_confirm_stored", model.Title, storedCount)
+                        : Loc.Tf("gmenu.remove_confirm_virtual", model.Title);
                 }
                 else
                 {
-                    msg = Loc.Tf("fmenu.remove_confirm_portal", model.Title);
+                    msg = Loc.Tf("gmenu.remove_confirm_folder", model.Title);
                 }
-                if (MessageBox.Show(msg, Loc.T("fmenu.remove_confirm_title"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                if (MessageBox.Show(msg, Loc.T("gmenu.remove_confirm_title"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                 {
-                    if (host != null) host.RemoveFence(this);
+                    if (host != null) host.RemoveGroup(this);
                 }
             };
             menu.Items.Add(miDelete);
@@ -1905,7 +2324,7 @@ namespace DeskCategory
             OpenContextMenuSafe(menu, target);
         }
 
-        private void ShowItemContextMenu(UIElement target, FenceItemModel item)
+        private void ShowItemContextMenu(UIElement target, GroupItemModel item)
         {
             var menu = new ContextMenu();
             bool isSystemShell = Win32Interop.IsShellClsidPath(item.TargetPath);
@@ -1928,12 +2347,12 @@ namespace DeskCategory
                 }
 
                 menu.Items.Add(new Separator());
-                var miRenameSys = new MenuItem { Header = Loc.T("imenu.rename") };
+                var miRenameSys = new MenuItem { Header = Loc.T("imenu.rename"), IsEnabled = !config.LockLayout };
                 miRenameSys.Click += (s, e) => RenameItem(item);
                 menu.Items.Add(miRenameSys);
 
                 menu.Items.Add(new Separator());
-                var miRestoreSys = new MenuItem { Header = Loc.T("imenu.remove_restore") };
+                var miRestoreSys = new MenuItem { Header = Loc.T("imenu.remove_restore"), IsEnabled = !config.LockLayout };
                 miRestoreSys.Click += (s, e) =>
                 {
                     Win32Interop.SetSystemDesktopIconVisible(clsid, true);
@@ -1979,7 +2398,7 @@ namespace DeskCategory
 
             menu.Items.Add(new Separator());
 
-            var miRename = new MenuItem { Header = Loc.T("imenu.rename") };
+            var miRename = new MenuItem { Header = Loc.T("imenu.rename"), IsEnabled = !config.LockLayout };
             miRename.Click += (s, e) => RenameItem(item);
             menu.Items.Add(miRename);
 
@@ -1992,7 +2411,7 @@ namespace DeskCategory
                 }
                 catch
                 {
-                    if (host != null) host.NotifyInfo(Loc.T("fence.copy_clipboard_failed"));
+                    if (host != null) host.NotifyInfo(Loc.T("group.copy_clipboard_failed"));
                 }
             };
             menu.Items.Add(miCopyPath);
@@ -2006,12 +2425,13 @@ namespace DeskCategory
 
             menu.Items.Add(new Separator());
 
-            if (model.Kind == FenceKind.Virtual)
+            if (model.Kind == GroupKind.Virtual)
             {
                 bool isFromDesktop = ConfigManager.IsPathInDesktopStorage(item.TargetPath);
                 var miRemove = new MenuItem
                 {
-                    Header = isFromDesktop ? Loc.T("imenu.remove_restore") : Loc.T("imenu.remove_keep")
+                    Header = isFromDesktop ? Loc.T("imenu.remove_restore") : Loc.T("imenu.remove_keep"),
+                    IsEnabled = !config.LockLayout
                 };
                 miRemove.Click += (s, e) =>
                 {
@@ -2035,7 +2455,7 @@ namespace DeskCategory
                 menu.Items.Add(miRemove);
             }
 
-            var miTrash = new MenuItem { Header = Loc.T("imenu.trash") };
+            var miTrash = new MenuItem { Header = Loc.T("imenu.trash"), IsEnabled = !config.LockLayout };
             miTrash.Click += (s, e) =>
             {
                 if (MessageBox.Show(
@@ -2046,8 +2466,13 @@ namespace DeskCategory
                 {
                     try
                     {
+                        bool wasStored = ConfigManager.IsPathInDesktopStorage(item.TargetPath);
                         Win32Interop.MoveToRecycleBin(item.TargetPath);
-                        if (model.Kind == FenceKind.Virtual)
+                        if (wasStored)
+                        {
+                            ConfigManager.CleanupEmptyStorageBucketForFile(item.TargetPath);
+                        }
+                        if (model.Kind == GroupKind.Virtual)
                         {
                             model.Items.Remove(item);
                             if (host != null) host.SaveConfig();
@@ -2085,13 +2510,14 @@ namespace DeskCategory
             return true;
         }
 
-        private void RenameItem(FenceItemModel item)
+        private void RenameItem(GroupItemModel item)
         {
+            if (config.LockLayout) return;
             string currentName = string.IsNullOrEmpty(item.DisplayName)
                 ? Win32Interop.GetCleanDisplayName(item.TargetPath)
                 : item.DisplayName;
 
-            if (model.Kind == FenceKind.Virtual)
+            if (model.Kind == GroupKind.Virtual)
             {
                 string next = InputDialog.Show(Loc.T("rename.virtual_title"), Loc.T("rename.virtual_prompt"), currentName, this);
                 if (!string.IsNullOrWhiteSpace(next))
@@ -2104,7 +2530,7 @@ namespace DeskCategory
             else
             {
                 string rawFileName = Win32Interop.SafeGetFileName(item.TargetPath);
-                string next = InputDialog.Show(Loc.T("rename.portal_title"), Loc.T("rename.portal_prompt"), rawFileName, this);
+                string next = InputDialog.Show(Loc.T("rename.folder_title"), Loc.T("rename.folder_prompt"), rawFileName, this);
                 if (next == null) return;
                 string trimmedNext = next.Trim();
                 if (string.Equals(trimmedNext, rawFileName, StringComparison.Ordinal)) return;
@@ -2146,6 +2572,7 @@ namespace DeskCategory
 
         private void PromptAddFiles()
         {
+            if (config.LockLayout) return;
             var dlg = new Microsoft.Win32.OpenFileDialog
             {
                 Title = Loc.T("picker.files_title"),
@@ -2162,6 +2589,7 @@ namespace DeskCategory
 
         private void PromptAddFolder()
         {
+            if (config.LockLayout) return;
             using (var dlg = new System.Windows.Forms.FolderBrowserDialog())
             {
                 dlg.Description = Loc.T("picker.folder_desc");
@@ -2175,21 +2603,21 @@ namespace DeskCategory
         #endregion
     }
 
-    public interface IFenceHost
+    public interface IGroupHost
     {
         void SaveConfig();
-        FenceWindow FindFenceWindow(string fenceId);
-        Point SnapFencePosition(FenceWindow moving, Rect candidateRect);
-        void OpenFenceStyleDialog(FenceWindow fenceWindow);
-        void CreateNewFenceInteractive(FenceKind kind, Rect? customBounds);
-        void RemoveFence(FenceWindow fenceWindow);
+        GroupWindow FindGroupWindow(string groupId);
+        Point SnapGroupPosition(GroupWindow moving, Rect candidateRect);
+        void OpenGroupStyleDialog(GroupWindow groupWindow);
+        void CreateNewGroupInteractive(GroupKind kind, Rect? customBounds);
+        void RemoveGroup(GroupWindow groupWindow);
         void SetLockLayout(bool locked);
         void NotifyInfo(string message);
         void BeginInternalItemDrag();
         void MarkInternalDropHandled();
         bool WasInternalDropHandled();
-        bool IsScreenPointOverAnyFence(Win32Interop.POINT screenPtPx);
-        string RegisterInternalDragPayload(string sourceFenceId, string itemId, string targetPath);
+        bool IsScreenPointOverAnyGroup(Win32Interop.POINT screenPtPx);
+        string RegisterInternalDragPayload(string sourceGroupId, string itemId, string targetPath);
         InternalDragPayload ConsumeInternalDragPayload(string token);
     }
 }

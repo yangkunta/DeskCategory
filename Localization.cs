@@ -91,8 +91,8 @@ namespace DeskCategory
 
             // Themes
             ZhTw["theme.midnight"] = "午夜深藍（深色）";
-            ZhTw["theme.nord"] = "Nord 北歐極光（深色）";
-            ZhTw["theme.dracula"] = "Dracula 德古拉紫（深色）";
+            ZhTw["theme.arctic"] = "極光灰藍（深色）";
+            ZhTw["theme.violet"] = "暮光紫韻（深色）";
             ZhTw["theme.snow"] = "簡約雪白（淺色）";
             ZhTw["theme.milktea"] = "莫蘭迪奶茶（淺色）";
             ZhTw["theme.sakura"] = "櫻花粉霧（淺色）";
@@ -121,24 +121,27 @@ namespace DeskCategory
             ZhTw["cfg.restore_failed"] = "無法將項目「{0}」還原至桌面，仍保留於分類框內以避免遺失。";
             ZhTw["cfg.unsafe_path_blocked"] = "基於安全性考量，已阻擋不安全的網路路徑或未受允許的項目：\n{0}";
 
-            // Fence Window
-            ZhTw["fence.portal_badge"] = "傳送門";
-            ZhTw["fence.tip.search"] = "搜尋此分類項目";
-            ZhTw["fence.tip.sort"] = "排序方式";
-            ZhTw["fence.tip.rollup"] = "捲起 / 展開分類框";
-            ZhTw["fence.tip.menu"] = "分類框設定與功能";
-            ZhTw["fence.tip.back"] = "返回上一層資料夾";
-            ZhTw["fence.empty.virtual"] = "拖曳捷徑、檔案、資料夾或系統圖示到此處\n（或點擊右鍵選擇「加入檔案」）";
-            ZhTw["fence.empty.portal"] = "此資料夾目前為空";
-            ZhTw["fence.empty.search"] = "沒有符合搜尋條件的項目";
-            ZhTw["fence.portal_missing"] = "找不到資料夾：\n{0}";
-            ZhTw["fence.tooltip.file"] = "{0}\n路徑：{1}\n大小：{2:N0} KB\n修改時間：{3:yyyy-MM-dd HH:mm}";
-            ZhTw["fence.tooltip.other"] = "{0}\n路徑：{1}";
-            ZhTw["fence.open_failed"] = "無法開啟項目：\n{0}";
-            ZhTw["fence.file_op_failed"] = "操作檔案失敗：\n{0}";
-            ZhTw["fence.copy_clipboard_failed"] = "無法寫入剪貼簿（可能正被其他程式佔用）。";
+            // Group Window
+            ZhTw["group.folder_badge"] = "資料夾連結";
+            ZhTw["group.tip.search"] = "搜尋此分類項目";
+            ZhTw["group.tip.sort"] = "排序方式";
+            ZhTw["group.tip.rollup"] = "捲起 / 展開分類框";
+            ZhTw["group.tip.pin_open"] = "已釘選展開（點擊捲起分類框）";
+            ZhTw["group.tip.unpinned"] = "已捲起未釘選（點擊展開分類框）";
+            ZhTw["group.tip.locked"] = "已鎖定版面與項目（禁止移動、縮放與增刪）";
+            ZhTw["group.tip.menu"] = "分類框設定與功能";
+            ZhTw["group.tip.back"] = "返回上一層資料夾";
+            ZhTw["group.empty.virtual"] = "拖曳捷徑、檔案、資料夾或系統圖示到此處\n（或點擊右鍵選擇「加入檔案」）";
+            ZhTw["group.empty.folder"] = "此資料夾目前為空";
+            ZhTw["group.empty.search"] = "沒有符合搜尋條件的項目";
+            ZhTw["group.folder_missing"] = "找不到資料夾：\n{0}";
+            ZhTw["group.tooltip.file"] = "{0}\n路徑：{1}\n大小：{2:N0} KB\n修改時間：{3:yyyy-MM-dd HH:mm}";
+            ZhTw["group.tooltip.other"] = "{0}\n路徑：{1}";
+            ZhTw["group.open_failed"] = "無法開啟項目：\n{0}";
+            ZhTw["group.file_op_failed"] = "操作檔案失敗：\n{0}";
+            ZhTw["group.copy_clipboard_failed"] = "無法寫入剪貼簿（可能正被其他程式佔用）。";
 
-            // Fence Sort Menu
+            // Group Sort Menu
             ZhTw["sort.manual"] = "手動拖曳排序";
             ZhTw["sort.name"] = "依名稱排序";
             ZhTw["sort.type"] = "依檔案類型排序";
@@ -146,25 +149,25 @@ namespace DeskCategory
             ZhTw["sort.size"] = "依檔案大小排序";
             ZhTw["sort.desc"] = "降冪排列 (由大到小 / Z→A)";
 
-            // Fence Context Menu
-            ZhTw["fmenu.add_files"] = "＋ 加入檔案或捷徑...";
-            ZhTw["fmenu.add_folder"] = "📁 加入資料夾...";
-            ZhTw["fmenu.add_sys"] = "🖥 加入桌面系統項目";
-            ZhTw["fmenu.open_portal_explorer"] = "在檔案總管中開啟傳送門資料夾";
-            ZhTw["fmenu.rename"] = "重新命名分類框...";
-            ZhTw["fmenu.rename_title"] = "重新命名分類框";
-            ZhTw["fmenu.rename_prompt"] = "請輸入新的分類名稱：";
-            ZhTw["fmenu.style"] = "外觀與檢視設定（主題 / 顏色 / 透明度）...";
-            ZhTw["fmenu.rollup"] = "捲起此分類框";
-            ZhTw["fmenu.expand"] = "展開此分類框";
-            ZhTw["fmenu.lock"] = "鎖定桌面版面（防止誤移動/縮放）";
-            ZhTw["fmenu.new_virtual"] = "新增另一個虛擬分類框";
-            ZhTw["fmenu.new_portal"] = "新增資料夾傳送門...";
-            ZhTw["fmenu.remove"] = "✖ 移除此分類框";
-            ZhTw["fmenu.remove_confirm_title"] = "確認移除";
-            ZhTw["fmenu.remove_confirm_stored"] = "確定要移除分類框「{0}」嗎？\n（此分類框中有 {1} 個從桌面移入的項目，移除後將自動還原回 Windows 桌面）";
-            ZhTw["fmenu.remove_confirm_virtual"] = "確定要移除分類框「{0}」嗎？\n（虛擬分類僅移除框體與清單，不會刪除電腦中的原始檔案）";
-            ZhTw["fmenu.remove_confirm_portal"] = "確定要關閉資料夾傳送門「{0}」嗎？\n（不會刪除實體資料夾內容）";
+            // Group Context Menu
+            ZhTw["gmenu.add_files"] = "＋ 加入檔案或捷徑...";
+            ZhTw["gmenu.add_folder"] = "📁 加入資料夾...";
+            ZhTw["gmenu.add_sys"] = "🖥 加入桌面系統項目";
+            ZhTw["gmenu.open_folder_explorer"] = "在檔案總管中開啟連結資料夾";
+            ZhTw["gmenu.rename"] = "重新命名分類框...";
+            ZhTw["gmenu.rename_title"] = "重新命名分類框";
+            ZhTw["gmenu.rename_prompt"] = "請輸入新的分類名稱：";
+            ZhTw["gmenu.style"] = "外觀與檢視設定（主題 / 顏色 / 透明度）...";
+            ZhTw["gmenu.rollup"] = "捲起此分類框";
+            ZhTw["gmenu.expand"] = "展開此分類框";
+            ZhTw["gmenu.lock"] = "鎖定版面與項目（防止誤移動、縮放或增刪）";
+            ZhTw["gmenu.new_virtual"] = "新增另一個虛擬分類框";
+            ZhTw["gmenu.new_folder"] = "新增資料夾連結...";
+            ZhTw["gmenu.remove"] = "✖ 移除此分類框";
+            ZhTw["gmenu.remove_confirm_title"] = "確認移除";
+            ZhTw["gmenu.remove_confirm_stored"] = "確定要移除分類框「{0}」嗎？\n（此分類框中有 {1} 個從桌面移入的項目，移除後將自動還原回 Windows 桌面）";
+            ZhTw["gmenu.remove_confirm_virtual"] = "確定要移除分類框「{0}」嗎？\n（虛擬分類僅移除框體與清單，不會刪除電腦中的原始檔案）";
+            ZhTw["gmenu.remove_confirm_folder"] = "確定要關閉資料夾連結「{0}」嗎？\n（不會刪除實體資料夾內容）";
 
             // Item Context Menu
             ZhTw["imenu.open"] = "開啟";
@@ -186,20 +189,20 @@ namespace DeskCategory
             // Rename & File Pickers
             ZhTw["rename.virtual_title"] = "重新命名項目顯示名稱";
             ZhTw["rename.virtual_prompt"] = "輸入在此分類框顯示的名稱（不會更動原檔案）：";
-            ZhTw["rename.portal_title"] = "重新命名實體檔案/資料夾";
-            ZhTw["rename.portal_prompt"] = "請輸入新的檔案或資料夾名稱：";
+            ZhTw["rename.folder_title"] = "重新命名實體檔案/資料夾";
+            ZhTw["rename.folder_prompt"] = "請輸入新的檔案或資料夾名稱：";
             ZhTw["rename.invalid_name"] = "檔案名稱不可包含路徑符號（\\ / : * ? \" < > |）或為「.」「..」。";
             ZhTw["rename.failed"] = "重新命名失敗：\n{0}";
             ZhTw["picker.files_title"] = "選擇要放入分類框的捷徑或檔案";
             ZhTw["picker.files_filter"] = "所有檔案 (*.*)|*.*";
             ZhTw["picker.folder_desc"] = "選擇要放入分類框的資料夾";
 
-            // Fence Style Dialog
+            // Group Style Dialog
             ZhTw["style.title"] = "分類框樣式與屬性設定";
             ZhTw["style.label_title"] = "分類框標題：";
             ZhTw["style.label_mode"] = "分類框模式：";
             ZhTw["style.mode_virtual"] = "虛擬分類（僅收納捷徑或建立連結）";
-            ZhTw["style.mode_portal"] = "資料夾傳送門（同步實體資料夾）";
+            ZhTw["style.mode_folder"] = "資料夾連結（同步實體資料夾）";
             ZhTw["style.custom_check"] = "為此分類框單獨自訂外觀樣式（未勾選則套用全域樣式）";
             ZhTw["style.presets_label"] = "快速套用流行配色主題：";
             ZhTw["style.header_color"] = "標題列顏色（Hex）：";
@@ -208,7 +211,7 @@ namespace DeskCategory
             ZhTw["style.font_size"] = "項目文字大小：";
             ZhTw["style.view_mode"] = "檢視模式：";
             ZhTw["style.reset_global"] = "重設為全域樣式";
-            ZhTw["style.invalid_portal"] = "請選擇有效的本機資料夾路徑（不支援網路 UNC 路徑）。";
+            ZhTw["style.invalid_folder"] = "請選擇有效的本機資料夾路徑（不支援網路 UNC 路徑）。";
 
             // View Modes
             ZhTw["view.large"] = "大圖示 (48×48)";
@@ -239,10 +242,17 @@ namespace DeskCategory
             ZhTw["settings.autostart"] = "Windows 開機時自動啟動 DeskCategory";
             ZhTw["settings.hide_native"] = "隱藏 Windows 原生桌面圖示";
             ZhTw["settings.restore_on_exit"] = "結束 DeskCategory 時自動恢復顯示 Windows 原生桌面圖示";
-            ZhTw["settings.lock_layout"] = "鎖定桌面版面（禁止拖曳移動或調整分類框大小）";
+            ZhTw["settings.lock_layout"] = "鎖定桌面版面與分類項目（禁止移動、縮放與增刪項目）";
             ZhTw["settings.snap_grid"] = "拖曳時自動對齊桌面格線（{0}px）";
-            ZhTw["settings.snap_fences"] = "拖曳時自動貼齊相鄰分類框邊緣";
+            ZhTw["settings.snap_groups"] = "拖曳時自動貼齊相鄰分類框邊緣";
             ZhTw["settings.monitor_desktop"] = "自動監控桌面新增檔案（新下載或儲存到桌面的項目自動歸類到對應分類框）";
+            ZhTw["settings.auto_check_updates"] = "啟動時自動檢查版本更新（每 24 小時最多一次）";
+            ZhTw["settings.check_updates_btn"] = "立即檢查更新";
+            ZhTw["settings.version_fmt"] = "目前版本：v{0}（{1}）";
+            ZhTw["settings.create_shortcut"] = "建立桌面捷徑";
+            ZhTw["settings.create_shortcut_hint"] = "在桌面建立含圖示的 DeskCategory 啟動捷徑";
+            ZhTw["settings.shortcut_created"] = "已在桌面建立捷徑：\n{0}";
+            ZhTw["settings.shortcut_failed"] = "建立桌面捷徑失敗：{0}";
 
             ZhTw["settings.presets_label"] = "流行配色組合主題（點擊一鍵套用）：";
             ZhTw["settings.base_theme"] = "基礎明暗模式：";
@@ -255,7 +265,7 @@ namespace DeskCategory
             ZhTw["settings.global_font"] = "全域預設字體大小：";
             ZhTw["settings.global_view"] = "全域預設檢視模式：";
 
-            ZhTw["settings.hover_unroll"] = "捲起後滑鼠移入自動展開（移開後自動收合，Roll-up Hover）";
+            ZhTw["settings.hover_unroll"] = "捲起後滑鼠移入自動展開（移開後自動收合）";
             ZhTw["settings.dblclick_toggle"] = "雙擊桌面空白處快速隱藏 / 顯示所有分類框";
             ZhTw["settings.drag_create"] = "在桌面空白處按住滑鼠左鍵拖曳虛線建立新分類框（自動納入框內桌面項目）";
             ZhTw["settings.hotkeys_title"] = "全域快捷鍵設定：";
@@ -296,11 +306,11 @@ namespace DeskCategory
             ZhTw["search.open_failed"] = "無法開啟項目：{0}";
 
             // Help Guide
-            ZhTw["help.title"] = "DeskCategory 桌類 — 使用說明與快速入門";
-            ZhTw["help.heading"] = "歡迎使用 DeskCategory 桌類（桌面分類整理工具）";
+            ZhTw["help.title"] = "DeskCategory — 使用說明與快速入門";
+            ZhTw["help.heading"] = "歡迎使用 DeskCategory（桌面分類整理工具）";
             ZhTw["help.subheading"] = "讓您的 Windows 桌面保持整潔、直覺好找，同時保有隨時還原的安全彈性。";
             ZhTw["help.s1.title"] = "1. 建立與整理分類框";
-            ZhTw["help.s1.body"] = "• 左鍵拖曳桌面空白處：按住滑鼠左鍵在桌面空白處拖出虛線矩形，放開後即可建立新分類框，並自動將虛線框內的桌面捷徑、檔案、資料夾與系統項目移入。\n• 系統匣快速建立：在右下角圖示按右鍵，可隨時新增「虛擬分類框」、「資料夾傳送門」或執行「匯入目前桌面項目（智慧分類）」。";
+            ZhTw["help.s1.body"] = "• 左鍵拖曳桌面空白處：按住滑鼠左鍵在桌面空白處拖出虛線矩形，放開後即可建立新分類框，並自動將虛線框內的桌面捷徑、檔案、資料夾與系統項目移入。\n• 系統匣快速建立：在右下角圖示按右鍵，可隨時新增「虛擬分類框」、「資料夾連結」或執行「匯入目前桌面項目（智慧分類）」。";
             ZhTw["help.s2.title"] = "2. 拖曳移入、移出與安全還原（支援系統項目）";
             ZhTw["help.s2.body"] = "• 從桌面拖入分類框：桌面上的捷徑、檔案、資料夾，以及系統項目（本機、資源回收筒、使用者檔案、網路、控制台）皆可加入分類框，原桌面位置不再重複佔位。\n• 拖出分類框 / 右鍵移出 / 刪除分類框：將項目拖到分類框外、右鍵「從分類框移出」或刪除整個分類框時，原桌面收納項目會自動還原回桌面。";
             ZhTw["help.s3.title"] = "3. 常用滑鼠手勢與全域快捷鍵";
@@ -313,25 +323,26 @@ namespace DeskCategory
             // Tray & Manager
             ZhTw["tray.tooltip"] = "DeskCategory 桌面分類整理工具";
             ZhTw["tray.new_virtual"] = "＋ 新增虛擬分類框";
-            ZhTw["tray.new_portal"] = "📁 新增資料夾傳送門...";
+            ZhTw["tray.new_folder"] = "📁 新增資料夾連結...";
             ZhTw["tray.quick_search"] = "🔍 全域快速搜尋 ({0})";
-            ZhTw["tray.hide_fences"] = "👁 隱藏所有分類框";
-            ZhTw["tray.show_fences"] = "👁 顯示所有分類框";
-            ZhTw["tray.lock_layout"] = "🔒 鎖定版面（防誤拖曳）";
+            ZhTw["tray.hide_groups"] = "👁 隱藏所有分類框";
+            ZhTw["tray.show_groups"] = "👁 顯示所有分類框";
+            ZhTw["tray.lock_layout"] = "🔒 鎖定版面與項目（防誤改）";
             ZhTw["tray.hide_native"] = "🖥 隱藏 Windows 原生桌面圖示";
             ZhTw["tray.import_wizard"] = "✨ 匯入目前桌面項目（智慧分類）...";
             ZhTw["tray.save_snapshot"] = "📸 儲存目前佈局快照...";
             ZhTw["tray.language"] = "🌐 介面語言 (Language)";
             ZhTw["tray.settings"] = "⚙ 偏好設定...";
             ZhTw["tray.help"] = "📖 使用說明...";
+            ZhTw["tray.check_updates"] = "🔄 檢查更新...";
             ZhTw["tray.exit"] = "結束 DeskCategory";
 
             ZhTw["drag.create_with_count"] = "＋ 在此建立新分類框（自動移入 {0} 個桌面項目）";
             ZhTw["drag.create_empty"] = "＋ 在此建立空白分類框";
-            ZhTw["drag.create_portal"] = "📁 在此建立資料夾傳送門...";
+            ZhTw["drag.create_folder"] = "📁 在此建立資料夾連結...";
             ZhTw["drag.new_title"] = "新增桌面分類框";
             ZhTw["drag.new_prompt"] = "請輸入分類名稱：";
-            ZhTw["portal.browse_desc"] = "選擇要連結到桌面「資料夾傳送門」的本機實體資料夾";
+            ZhTw["folder.browse_desc"] = "選擇要連結到桌面「資料夾連結」的本機實體資料夾";
             ZhTw["new_virtual.title"] = "新增虛擬分類框";
             ZhTw["new_virtual.prompt"] = "請輸入分類名稱：";
             ZhTw["snapshot.default_prefix"] = "佈局 ";
@@ -342,6 +353,26 @@ namespace DeskCategory
             ZhTw["import_cfg.title"] = "從 JSON 還原 DeskCategory 設定";
             ZhTw["import_cfg.success"] = "設定已成功還原！";
             ZhTw["import_cfg.failed"] = "還原設定失敗：{0}";
+
+            // Updates
+            ZhTw["update.title"] = "DeskCategory 版本更新";
+            ZhTw["update.available_heading"] = "發現新版本 v{0}";
+            ZhTw["update.version_fmt"] = "目前版本：v{0}   →   最新版本：v{1}";
+            ZhTw["update.notes_label"] = "更新內容：";
+            ZhTw["update.notes_empty"] = "（此版本未提供額外更新說明）";
+            ZhTw["update.btn_install"] = "一鍵下載並更新 (.msi)";
+            ZhTw["update.btn_open_page"] = "開啟 GitHub 下載頁";
+            ZhTw["update.btn_later"] = "稍後提醒";
+            ZhTw["update.up_to_date"] = "您目前使用的已是最新版本（v{0}）。";
+            ZhTw["update.no_release"] = "GitHub 尚未發佈任何正式版本（目前版本 v{0}）。";
+            ZhTw["update.check_failed"] = "檢查更新失敗：{0}";
+            ZhTw["update.downloading"] = "正在下載安裝程式... {0}%";
+            ZhTw["update.verifying"] = "正在驗證 SHA-256 檔案雜湊...";
+            ZhTw["update.missing_checksum"] = "此版本缺少 SHA256SUMS.txt 校驗檔，為確保安全已中止自動安裝，請改點「開啟 GitHub 下載頁」手動下載。";
+            ZhTw["update.hash_mismatch"] = "檔案 SHA-256 驗證失敗，已刪除下載檔案。請改由 GitHub 頁面手動確認。";
+            ZhTw["update.download_failed"] = "下載更新失敗：{0}";
+            ZhTw["update.launching"] = "驗證通過！正在啟動安裝程式並關閉目前視窗...";
+            ZhTw["update.no_msi_hint"] = "此版本未包含 .msi 安裝檔，請點擊「開啟 GitHub 下載頁」下載。";
         }
 
         private static void InitEnUs()
@@ -363,8 +394,8 @@ namespace DeskCategory
 
             // Themes
             EnUs["theme.midnight"] = "Midnight Blue (Dark)";
-            EnUs["theme.nord"] = "Nord Aurora (Dark)";
-            EnUs["theme.dracula"] = "Dracula Purple (Dark)";
+            EnUs["theme.arctic"] = "Arctic Slate (Dark)";
+            EnUs["theme.violet"] = "Midnight Violet (Dark)";
             EnUs["theme.snow"] = "Minimal Snow (Light)";
             EnUs["theme.milktea"] = "Morandi Latte (Light)";
             EnUs["theme.sakura"] = "Sakura Mist (Light)";
@@ -393,24 +424,27 @@ namespace DeskCategory
             EnUs["cfg.restore_failed"] = "Could not restore \"{0}\" back to Desktop. Kept in group to avoid data loss.";
             EnUs["cfg.unsafe_path_blocked"] = "Blocked an unsafe network path or disallowed item for security:\n{0}";
 
-            // Fence Window
-            EnUs["fence.portal_badge"] = "Portal";
-            EnUs["fence.tip.search"] = "Search in this group";
-            EnUs["fence.tip.sort"] = "Sort items";
-            EnUs["fence.tip.rollup"] = "Roll up / Expand";
-            EnUs["fence.tip.menu"] = "Group settings & actions";
-            EnUs["fence.tip.back"] = "Back to parent folder";
-            EnUs["fence.empty.virtual"] = "Drag shortcuts, files, folders, or system icons here\n(or right-click and choose \"Add Files\")";
-            EnUs["fence.empty.portal"] = "This folder is empty";
-            EnUs["fence.empty.search"] = "No matching items found";
-            EnUs["fence.portal_missing"] = "Folder not found:\n{0}";
-            EnUs["fence.tooltip.file"] = "{0}\nPath: {1}\nSize: {2:N0} KB\nModified: {3:yyyy-MM-dd HH:mm}";
-            EnUs["fence.tooltip.other"] = "{0}\nPath: {1}";
-            EnUs["fence.open_failed"] = "Unable to open item:\n{0}";
-            EnUs["fence.file_op_failed"] = "File operation failed:\n{0}";
-            EnUs["fence.copy_clipboard_failed"] = "Could not access the system clipboard.";
+            // Group Window
+            EnUs["group.folder_badge"] = "Linked";
+            EnUs["group.tip.search"] = "Search in this group";
+            EnUs["group.tip.sort"] = "Sort items";
+            EnUs["group.tip.rollup"] = "Roll up / Expand";
+            EnUs["group.tip.pin_open"] = "Pinned open (click to roll up)";
+            EnUs["group.tip.unpinned"] = "Unpinned / rolled up (click to expand)";
+            EnUs["group.tip.locked"] = "Layout and items locked (move, resize, add/remove disabled)";
+            EnUs["group.tip.menu"] = "Group settings & actions";
+            EnUs["group.tip.back"] = "Back to parent folder";
+            EnUs["group.empty.virtual"] = "Drag shortcuts, files, folders, or system icons here\n(or right-click and choose \"Add Files\")";
+            EnUs["group.empty.folder"] = "This folder is empty";
+            EnUs["group.empty.search"] = "No matching items found";
+            EnUs["group.folder_missing"] = "Folder not found:\n{0}";
+            EnUs["group.tooltip.file"] = "{0}\nPath: {1}\nSize: {2:N0} KB\nModified: {3:yyyy-MM-dd HH:mm}";
+            EnUs["group.tooltip.other"] = "{0}\nPath: {1}";
+            EnUs["group.open_failed"] = "Unable to open item:\n{0}";
+            EnUs["group.file_op_failed"] = "File operation failed:\n{0}";
+            EnUs["group.copy_clipboard_failed"] = "Could not access the system clipboard.";
 
-            // Fence Sort Menu
+            // Group Sort Menu
             EnUs["sort.manual"] = "Manual Order";
             EnUs["sort.name"] = "Sort by Name";
             EnUs["sort.type"] = "Sort by Type";
@@ -418,25 +452,25 @@ namespace DeskCategory
             EnUs["sort.size"] = "Sort by Size";
             EnUs["sort.desc"] = "Descending (Z→A / Largest first)";
 
-            // Fence Context Menu
-            EnUs["fmenu.add_files"] = "+ Add Files or Shortcuts...";
-            EnUs["fmenu.add_folder"] = "📁 Add Folder...";
-            EnUs["fmenu.add_sys"] = "🖥 Add System Desktop Item";
-            EnUs["fmenu.open_portal_explorer"] = "Open Portal Folder in Explorer";
-            EnUs["fmenu.rename"] = "Rename Group...";
-            EnUs["fmenu.rename_title"] = "Rename Group";
-            EnUs["fmenu.rename_prompt"] = "Enter a new group name:";
-            EnUs["fmenu.style"] = "Appearance & View Settings (Theme / Colors / Opacity)...";
-            EnUs["fmenu.rollup"] = "Roll Up Group";
-            EnUs["fmenu.expand"] = "Expand Group";
-            EnUs["fmenu.lock"] = "Lock Desktop Layout (Prevent accidental move/resize)";
-            EnUs["fmenu.new_virtual"] = "New Virtual Group";
-            EnUs["fmenu.new_portal"] = "New Folder Portal...";
-            EnUs["fmenu.remove"] = "✖ Remove This Group";
-            EnUs["fmenu.remove_confirm_title"] = "Confirm Removal";
-            EnUs["fmenu.remove_confirm_stored"] = "Remove group \"{0}\"?\n({1} item(s) moved from Desktop will be automatically restored to your Windows Desktop.)";
-            EnUs["fmenu.remove_confirm_virtual"] = "Remove group \"{0}\"?\n(Virtual group removal only removes the container and never deletes original files.)";
-            EnUs["fmenu.remove_confirm_portal"] = "Close Folder Portal \"{0}\"?\n(Files in the actual folder will NOT be deleted.)";
+            // Group Context Menu
+            EnUs["gmenu.add_files"] = "+ Add Files or Shortcuts...";
+            EnUs["gmenu.add_folder"] = "📁 Add Folder...";
+            EnUs["gmenu.add_sys"] = "🖥 Add System Desktop Item";
+            EnUs["gmenu.open_folder_explorer"] = "Open Linked Folder in Explorer";
+            EnUs["gmenu.rename"] = "Rename Group...";
+            EnUs["gmenu.rename_title"] = "Rename Group";
+            EnUs["gmenu.rename_prompt"] = "Enter a new group name:";
+            EnUs["gmenu.style"] = "Appearance & View Settings (Theme / Colors / Opacity)...";
+            EnUs["gmenu.rollup"] = "Roll Up Group";
+            EnUs["gmenu.expand"] = "Expand Group";
+            EnUs["gmenu.lock"] = "Lock Layout & Items (Prevent move, resize, or edit)";
+            EnUs["gmenu.new_virtual"] = "New Virtual Group";
+            EnUs["gmenu.new_folder"] = "New Linked Folder...";
+            EnUs["gmenu.remove"] = "✖ Remove This Group";
+            EnUs["gmenu.remove_confirm_title"] = "Confirm Removal";
+            EnUs["gmenu.remove_confirm_stored"] = "Remove group \"{0}\"?\n({1} item(s) moved from Desktop will be automatically restored to your Windows Desktop.)";
+            EnUs["gmenu.remove_confirm_virtual"] = "Remove group \"{0}\"?\n(Virtual group removal only removes the container and never deletes original files.)";
+            EnUs["gmenu.remove_confirm_folder"] = "Close Linked Folder \"{0}\"?\n(Files in the actual folder will NOT be deleted.)";
 
             // Item Context Menu
             EnUs["imenu.open"] = "Open";
@@ -458,20 +492,20 @@ namespace DeskCategory
             // Rename & File Pickers
             EnUs["rename.virtual_title"] = "Rename Display Label";
             EnUs["rename.virtual_prompt"] = "Enter the display name shown in this group (original file is untouched):";
-            EnUs["rename.portal_title"] = "Rename File or Folder";
-            EnUs["rename.portal_prompt"] = "Enter the new file or folder name:";
+            EnUs["rename.folder_title"] = "Rename File or Folder";
+            EnUs["rename.folder_prompt"] = "Enter the new file or folder name:";
             EnUs["rename.invalid_name"] = "File name cannot contain path separators or invalid characters (\\ / : * ? \" < > |) or be \".\" / \"..\".";
             EnUs["rename.failed"] = "Rename failed:\n{0}";
             EnUs["picker.files_title"] = "Select shortcuts or files to add";
             EnUs["picker.files_filter"] = "All Files (*.*)|*.*";
             EnUs["picker.folder_desc"] = "Select a folder to add to this group";
 
-            // Fence Style Dialog
+            // Group Style Dialog
             EnUs["style.title"] = "Group Style & Properties";
             EnUs["style.label_title"] = "Group Title:";
             EnUs["style.label_mode"] = "Group Mode:";
             EnUs["style.mode_virtual"] = "Virtual Group (Organize links / desktop items)";
-            EnUs["style.mode_portal"] = "Folder Portal (Live sync local folder)";
+            EnUs["style.mode_folder"] = "Linked Folder (Live sync local folder)";
             EnUs["style.custom_check"] = "Customize appearance for this group (unchecked uses global theme)";
             EnUs["style.presets_label"] = "Quick Color Theme Presets:";
             EnUs["style.header_color"] = "Header Color (Hex):";
@@ -480,7 +514,7 @@ namespace DeskCategory
             EnUs["style.font_size"] = "Item Font Size:";
             EnUs["style.view_mode"] = "View Mode:";
             EnUs["style.reset_global"] = "Reset to Global Style";
-            EnUs["style.invalid_portal"] = "Please select a valid local folder path (network UNC paths are not allowed).";
+            EnUs["style.invalid_folder"] = "Please select a valid local folder path (network UNC paths are not allowed).";
 
             // View Modes
             EnUs["view.large"] = "Large Icons (48×48)";
@@ -511,10 +545,17 @@ namespace DeskCategory
             EnUs["settings.autostart"] = "Start DeskCategory automatically with Windows";
             EnUs["settings.hide_native"] = "Hide native Windows desktop icons";
             EnUs["settings.restore_on_exit"] = "Automatically restore native desktop icons when exiting DeskCategory";
-            EnUs["settings.lock_layout"] = "Lock desktop layout (prevent moving or resizing groups)";
+            EnUs["settings.lock_layout"] = "Lock desktop layout & group items (prevent moving, resizing, or adding/removing items)";
             EnUs["settings.snap_grid"] = "Snap to desktop grid when dragging ({0}px)";
-            EnUs["settings.snap_fences"] = "Snap to adjacent group edges when dragging";
+            EnUs["settings.snap_groups"] = "Snap to adjacent group edges when dragging";
             EnUs["settings.monitor_desktop"] = "Auto-organize newly created desktop files using smart rules";
+            EnUs["settings.auto_check_updates"] = "Automatically check for updates on startup (at most once every 24h)";
+            EnUs["settings.check_updates_btn"] = "Check for Updates";
+            EnUs["settings.version_fmt"] = "Current Version: v{0} ({1})";
+            EnUs["settings.create_shortcut"] = "Create Desktop Shortcut";
+            EnUs["settings.create_shortcut_hint"] = "Create a DeskCategory launcher shortcut with icon on Desktop";
+            EnUs["settings.shortcut_created"] = "Desktop shortcut created:\n{0}";
+            EnUs["settings.shortcut_failed"] = "Failed to create desktop shortcut: {0}";
 
             EnUs["settings.presets_label"] = "Curated Color Theme Presets (Click to apply):";
             EnUs["settings.base_theme"] = "Base Theme Mode:";
@@ -527,7 +568,7 @@ namespace DeskCategory
             EnUs["settings.global_font"] = "Global Item Font Size:";
             EnUs["settings.global_view"] = "Global Default View Mode:";
 
-            EnUs["settings.hover_unroll"] = "Auto-expand rolled-up groups on mouse hover (Roll-up Hover)";
+            EnUs["settings.hover_unroll"] = "Hover over rolled-up header to peek (auto-collapse on leave)";
             EnUs["settings.dblclick_toggle"] = "Double-click blank desktop to hide / show all groups";
             EnUs["settings.drag_create"] = "Left-drag on blank desktop to draw a box and create a new group";
             EnUs["settings.hotkeys_title"] = "Global Hotkeys:";
@@ -572,7 +613,7 @@ namespace DeskCategory
             EnUs["help.heading"] = "Welcome to DeskCategory (Desktop Organizer)";
             EnUs["help.subheading"] = "Keep your Windows desktop clean, organized, and effortlessly searchable while keeping every change reversible.";
             EnUs["help.s1.title"] = "1. Creating & Organizing Groups";
-            EnUs["help.s1.body"] = "• Left-drag on blank desktop: Hold left mouse button on blank desktop to draw a dashed box, then release to create a new group and capture desktop items inside.\n• Tray menu: Right-click the system tray icon to create a Virtual Group, Folder Portal, or run Smart Desktop Import.";
+            EnUs["help.s1.body"] = "• Left-drag on blank desktop: Hold left mouse button on blank desktop to draw a dashed box, then release to create a new group and capture desktop items inside.\n• Tray menu: Right-click the system tray icon to create a Virtual Group, Linked Folder, or run Smart Desktop Import.";
             EnUs["help.s2.title"] = "2. Moving In, Dragging Out & Safe Restore (System Icons Included)";
             EnUs["help.s2.body"] = "• Drag desktop items in: Shortcuts, files, folders, and system items (This PC, Recycle Bin, User Files, Network, Control Panel) move cleanly into the group without cluttering Desktop.\n• Drag out / Right-click remove / Delete group: Items originally from Desktop are automatically restored back to your Windows Desktop.";
             EnUs["help.s3.title"] = "3. Mouse Gestures & Global Hotkeys";
@@ -585,25 +626,26 @@ namespace DeskCategory
             // Tray & Manager
             EnUs["tray.tooltip"] = "DeskCategory Desktop Organizer";
             EnUs["tray.new_virtual"] = "+ New Virtual Group";
-            EnUs["tray.new_portal"] = "📁 New Folder Portal...";
+            EnUs["tray.new_folder"] = "📁 New Linked Folder...";
             EnUs["tray.quick_search"] = "🔍 Quick Search ({0})";
-            EnUs["tray.hide_fences"] = "👁 Hide All Groups";
-            EnUs["tray.show_fences"] = "👁 Show All Groups";
-            EnUs["tray.lock_layout"] = "🔒 Lock Layout (Prevent move/resize)";
+            EnUs["tray.hide_groups"] = "👁 Hide All Groups";
+            EnUs["tray.show_groups"] = "👁 Show All Groups";
+            EnUs["tray.lock_layout"] = "🔒 Lock Layout & Items";
             EnUs["tray.hide_native"] = "🖥 Hide Native Desktop Icons";
             EnUs["tray.import_wizard"] = "✨ Smart Import Desktop Items...";
             EnUs["tray.save_snapshot"] = "📸 Save Layout Snapshot...";
             EnUs["tray.language"] = "🌐 Language";
             EnUs["tray.settings"] = "⚙ Preferences...";
             EnUs["tray.help"] = "📖 User Guide...";
+            EnUs["tray.check_updates"] = "🔄 Check for Updates...";
             EnUs["tray.exit"] = "Exit DeskCategory";
 
             EnUs["drag.create_with_count"] = "+ Create Group Here (Auto-move {0} desktop items)";
             EnUs["drag.create_empty"] = "+ Create Empty Group Here";
-            EnUs["drag.create_portal"] = "📁 Create Folder Portal Here...";
+            EnUs["drag.create_folder"] = "📁 Create Linked Folder Here...";
             EnUs["drag.new_title"] = "New Desktop Group";
             EnUs["drag.new_prompt"] = "Enter a group name:";
-            EnUs["portal.browse_desc"] = "Select a local folder to mirror in the Folder Portal";
+            EnUs["folder.browse_desc"] = "Select a local folder to mirror in the Linked Folder";
             EnUs["new_virtual.title"] = "New Virtual Group";
             EnUs["new_virtual.prompt"] = "Enter a group name:";
             EnUs["snapshot.default_prefix"] = "Layout ";
@@ -614,6 +656,26 @@ namespace DeskCategory
             EnUs["import_cfg.title"] = "Restore DeskCategory Backup from JSON";
             EnUs["import_cfg.success"] = "Configuration restored successfully!";
             EnUs["import_cfg.failed"] = "Restore failed: {0}";
+
+            // Updates
+            EnUs["update.title"] = "DeskCategory Software Update";
+            EnUs["update.available_heading"] = "New Version v{0} Available";
+            EnUs["update.version_fmt"] = "Current: v{0}   →   Latest: v{1}";
+            EnUs["update.notes_label"] = "Release Notes:";
+            EnUs["update.notes_empty"] = "(No release notes provided for this release)";
+            EnUs["update.btn_install"] = "Download & Install (.msi)";
+            EnUs["update.btn_open_page"] = "Open GitHub Release Page";
+            EnUs["update.btn_later"] = "Remind Me Later";
+            EnUs["update.up_to_date"] = "You are already running the latest version (v{0}).";
+            EnUs["update.no_release"] = "No public releases found on GitHub yet (current v{0}).";
+            EnUs["update.check_failed"] = "Failed to check for updates: {0}";
+            EnUs["update.downloading"] = "Downloading installer... {0}%";
+            EnUs["update.verifying"] = "Verifying SHA-256 checksum...";
+            EnUs["update.missing_checksum"] = "SHA256SUMS.txt is missing for this release. Auto-install was aborted for safety; please use Open GitHub Release Page.";
+            EnUs["update.hash_mismatch"] = "SHA-256 verification failed. Downloaded file deleted for safety.";
+            EnUs["update.download_failed"] = "Update download failed: {0}";
+            EnUs["update.launching"] = "Verified! Launching installer and exiting DeskCategory...";
+            EnUs["update.no_msi_hint"] = "No .msi installer asset found in this release. Please use Open GitHub Release Page.";
         }
     }
 }

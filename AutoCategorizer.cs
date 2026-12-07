@@ -170,25 +170,25 @@ namespace DeskCategory
             return orderedGroups;
         }
 
-        public static List<FenceModel> BuildAutoCategorizedFences(
+        public static List<GroupModel> BuildAutoCategorizedGroups(
             List<CategorizedGroup> selectedGroups,
             AppConfig config,
             Rect workArea)
         {
-            var created = new List<FenceModel>();
+            var created = new List<GroupModel>();
             if (selectedGroups == null || selectedGroups.Count == 0) return created;
 
             double margin = 24;
             double gap = 18;
-            double fenceW = 340;
-            double fenceH = 260;
+            double groupW = 340;
+            double groupH = 260;
 
             var occupied = new List<Rect>();
-            if (config != null && config.Fences != null)
+            if (config != null && config.Groups != null)
             {
-                foreach (FenceModel ef in config.Fences)
+                foreach (GroupModel eg in config.Groups)
                 {
-                    occupied.Add(new Rect(ef.Left, ef.Top, ef.Width, ef.IsRolledUp ? 36 : ef.ExpandedHeight));
+                    occupied.Add(new Rect(eg.Left, eg.Top, eg.Width, eg.IsRolledUp ? 36 : eg.ExpandedHeight));
                 }
             }
 
@@ -201,27 +201,27 @@ namespace DeskCategory
             {
                 if (grp == null || grp.Paths == null || grp.Paths.Count == 0) continue;
 
-                Rect candidate = FindNextFreeSlot(curX, curY, fenceW, fenceH, workArea, margin, gap, occupied);
-                curX = candidate.Left + fenceW + gap;
+                Rect candidate = FindNextFreeSlot(curX, curY, groupW, groupH, workArea, margin, gap, occupied);
+                curX = candidate.Left + groupW + gap;
                 curY = candidate.Top;
-                if (curX + fenceW > workArea.Right - margin)
+                if (curX + groupW > workArea.Right - margin)
                 {
                     curX = startX;
-                    curY += fenceH + gap;
+                    curY += groupH + gap;
                 }
 
                 occupied.Add(candidate);
 
-                var fence = new FenceModel
+                var group = new GroupModel
                 {
                     Title = grp.Rule.CategoryName,
-                    Kind = FenceKind.Virtual,
+                    Kind = GroupKind.Virtual,
                     Left = candidate.Left,
                     Top = candidate.Top,
-                    Width = fenceW,
-                    Height = fenceH,
-                    ExpandedHeight = fenceH,
-                    Style = new FenceStyleOverride
+                    Width = groupW,
+                    Height = groupH,
+                    ExpandedHeight = groupH,
+                    Style = new GroupStyleOverride
                     {
                         UseCustomStyle = true,
                         HeaderColorHex = grp.Rule.HeaderColorHex
@@ -230,14 +230,14 @@ namespace DeskCategory
 
                 foreach (string p in grp.Paths)
                 {
-                    fence.Items.Add(new FenceItemModel
+                    group.Items.Add(new GroupItemModel
                     {
                         TargetPath = p,
                         DisplayName = Win32Interop.GetCleanDisplayName(p)
                     });
                 }
 
-                created.Add(fence);
+                created.Add(group);
             }
 
             return created;
