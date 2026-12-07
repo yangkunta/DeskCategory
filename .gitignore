@@ -1,0 +1,19 @@
+# Compiled binaries & debug symbols
+DeskCategory.exe
+*.exe
+*.pdb
+*.tmp
+*.log
+
+# Runtime / user data
+logs/
+DesktopStorage/
+config.json*
+
+# Visual preview outputs
+*_preview*/
+
+# IDE / build folders
+.vs/
+bin/
+obj/
