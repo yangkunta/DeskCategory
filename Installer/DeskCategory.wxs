@@ -16,7 +16,7 @@
 
     <MediaTemplate EmbedCab="yes" />
 
-    <Icon Id="AppIcon.exe" SourceFile="..\DeskCategory.ico" />
+    <Icon Id="AppIcon.exe" SourceFile="DeskCategory.ico" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon.exe" />
 
     <util:CloseApplication Id="CloseDeskCategory"
@@ -49,7 +49,7 @@
 
     <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
       <Component Id="MainExeComp" Guid="B8F14E21-6C9A-4E7D-9B22-1F4D8C7A1001">
-        <File Id="DeskCategoryExe" Source="..\DeskCategory.exe" />
+        <File Id="DeskCategoryExe" Source="DeskCategory.exe" />
         <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
         <RegistryValue Root="HKCU"
                        Key="Software\DeskCategory\Installer"
@@ -59,7 +59,7 @@
                        KeyPath="yes" />
       </Component>
       <Component Id="ExeConfigComp" Guid="B8F14E21-6C9A-4E7D-9B22-1F4D8C7A1002">
-        <File Id="DeskCategoryExeConfig" Source="..\DeskCategory.exe.config" />
+        <File Id="DeskCategoryExeConfig" Source="DeskCategory.exe.config" />
         <RegistryValue Root="HKCU"
                        Key="Software\DeskCategory\Installer"
                        Name="ExeConfigInstalled"
@@ -68,7 +68,7 @@
                        KeyPath="yes" />
       </Component>
       <Component Id="LicenseComp" Guid="B8F14E21-6C9A-4E7D-9B22-1F4D8C7A1003">
-        <File Id="LicenseFile" Source="..\LICENSE" />
+        <File Id="LicenseFile" Source="LICENSE" />
         <RegistryValue Root="HKCU"
                        Key="Software\DeskCategory\Installer"
                        Name="LicenseInstalled"
