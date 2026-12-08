@@ -595,7 +595,20 @@ namespace DeskCategory
 
                 if (oldKind == GroupKind.Virtual && groupWindow.Model.Kind == GroupKind.LinkedFolder)
                 {
-                    RestoreVirtualItemsToDesktop(groupWindow.Model);
+                    List<GroupItemModel> failed = RestoreVirtualItemsToDesktop(groupWindow.Model);
+                    if (failed.Count > 0)
+                    {
+                        groupWindow.Model.Kind = GroupKind.Virtual;
+                        groupWindow.Model.FolderPath = oldFolderPath;
+                        groupWindow.RefreshItems();
+                        SaveConfig();
+                        MessageBox.Show(
+                            Loc.Tf("group.restore_locked_abort", failed.Count),
+                            Loc.T("app.name"),
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Warning);
+                        return;
+                    }
                 }
 
                 if (folderChanged)
@@ -671,30 +684,86 @@ namespace DeskCategory
             SaveConfig();
         }
 
-        private static void RestoreVirtualItemsToDesktop(GroupModel model)
+        public bool IsSystemClsidReferencedElsewhere(string clsid, GroupModel excludingGroup)
         {
-            if (model == null || model.Items == null || model.Items.Count == 0) return;
+            if (string.IsNullOrWhiteSpace(clsid) || config == null || config.Groups == null) return false;
+            foreach (GroupModel g in config.Groups)
+            {
+                if (g == null || ReferenceEquals(g, excludingGroup) || g.Kind != GroupKind.Virtual || g.Items == null) continue;
+                foreach (GroupItemModel it in g.Items)
+                {
+                    if (it == null || string.IsNullOrWhiteSpace(it.TargetPath)) continue;
+                    if (Win32Interop.IsShellClsidPath(it.TargetPath) &&
+                        string.Equals(Win32Interop.ExtractClsidFromShellPath(it.TargetPath), clsid, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private List<GroupItemModel> RestoreVirtualItemsToDesktop(GroupModel model)
+        {
+            var failed = new List<GroupItemModel>();
+            var keptLinks = new List<GroupItemModel>();
+            if (model == null || model.Items == null || model.Items.Count == 0) return failed;
             foreach (GroupItemModel item in model.Items)
             {
                 if (item == null || string.IsNullOrWhiteSpace(item.TargetPath)) continue;
                 if (Win32Interop.IsShellClsidPath(item.TargetPath))
                 {
-                    Win32Interop.SetSystemDesktopIconVisible(Win32Interop.ExtractClsidFromShellPath(item.TargetPath), true);
+                    string clsid = Win32Interop.ExtractClsidFromShellPath(item.TargetPath);
+                    if (!string.IsNullOrEmpty(item.OriginalDesktopPath) && !IsSystemClsidReferencedElsewhere(clsid, model))
+                    {
+                        Win32Interop.SetSystemDesktopIconVisible(clsid, true);
+                    }
                 }
                 else if (ConfigManager.IsPathInDesktopStorage(item.TargetPath))
                 {
-                    string restored;
-                    ConfigManager.RestoreFromStorageToDesktop(item.TargetPath, item.OriginalDesktopPath, out restored);
+                    if (File.Exists(item.TargetPath) || Directory.Exists(item.TargetPath))
+                    {
+                        string restored;
+                        if (!ConfigManager.RestoreFromStorageToDesktop(item.TargetPath, item.OriginalDesktopPath, out restored))
+                        {
+                            failed.Add(item);
+                        }
+                    }
+                    else
+                    {
+                        ConfigManager.CleanupEmptyStorageBucketForFile(item.TargetPath);
+                    }
+                }
+                else
+                {
+                    keptLinks.Add(item);
                 }
             }
             model.Items.Clear();
+            if (failed.Count > 0)
+            {
+                model.Items.AddRange(failed);
+                model.Items.AddRange(keptLinks);
+            }
+            return failed;
         }
 
         public void RemoveGroup(GroupWindow groupWindow)
         {
             if (groupWindow.Model.Kind == GroupKind.Virtual)
             {
-                RestoreVirtualItemsToDesktop(groupWindow.Model);
+                List<GroupItemModel> failed = RestoreVirtualItemsToDesktop(groupWindow.Model);
+                if (failed.Count > 0)
+                {
+                    groupWindow.RefreshItems();
+                    SaveConfig();
+                    MessageBox.Show(
+                        Loc.Tf("group.restore_locked_abort", failed.Count),
+                        Loc.T("app.name"),
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
             }
             windows.Remove(groupWindow);
             config.Groups.Remove(groupWindow.Model);
@@ -879,7 +948,7 @@ namespace DeskCategory
             string name = InputDialog.Show(
                 Loc.T("settings.snap_name_title"),
                 Loc.T("settings.snap_name_prompt"),
-                Loc.T("snapshot.default_prefix") + DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
+                Loc.T("settings.snap_prefix") + DateTime.Now.ToString("MM-dd HH:mm"),
                 null);
             if (!string.IsNullOrWhiteSpace(name))
             {
@@ -889,12 +958,17 @@ namespace DeskCategory
 
         private bool CreateSnapshot(string name)
         {
+            foreach (GroupWindow w in windows)
+            {
+                w.SyncModelFromWindow();
+            }
             config.Snapshots.Add(new LayoutSnapshot
             {
                 Name = name,
                 CreatedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
                 DisplaySignature = currentDisplaySignature,
-                Rects = ConfigManager.CaptureLayoutRects(config.Groups)
+                Rects = ConfigManager.CaptureLayoutRects(config.Groups),
+                Groups = ConfigManager.CloneGroupModels(config.Groups)
             });
             SaveConfig();
             return true;
@@ -903,13 +977,85 @@ namespace DeskCategory
         private void RestoreSnapshot(LayoutSnapshot snapshot)
         {
             if (snapshot == null) return;
-            ConfigManager.ApplyLayoutRects(config.Groups, snapshot.Rects);
+
+            if (snapshot.Groups != null && snapshot.Groups.Count > 0)
+            {
+                if (MessageBox.Show(
+                    Loc.Tf("settings.snap_confirm_msg", snapshot.Name),
+                    Loc.T("settings.snap_confirm_title"),
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question) != MessageBoxResult.Yes)
+                {
+                    return;
+                }
+
+                ConfigManager.SnapshotRestoreResult res;
+                if (desktopWatcher != null) desktopWatcher.SetEnabled(false);
+                try
+                {
+                    List<GroupModel> restoredGroups = ConfigManager.ReconcileGroupsForSnapshotRestore(
+                        config.Groups, snapshot.Groups, out res);
+
+                    foreach (GroupWindow w in windows.ToList())
+                    {
+                        w.Close();
+                    }
+                    windows.Clear();
+
+                    config.Groups = restoredGroups;
+                    groupsHidden = false;
+                    CreateAllGroupWindows();
+                    SaveConfig();
+                }
+                finally
+                {
+                    if (desktopWatcher != null) desktopWatcher.SetEnabled(config.MonitorDesktopNewFiles);
+                }
+
+                if (res.SkippedMissingCount > 0 || res.RestoreFailedCount > 0)
+                {
+                    MessageBox.Show(
+                        Loc.Tf("settings.snap_restored_full_notes",
+                            snapshot.Name, res.GroupCount, res.ItemCount, res.SkippedMissingCount, res.RestoreFailedCount),
+                        Loc.T("app.name"),
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
+                else
+                {
+                    MessageBox.Show(
+                        Loc.Tf("settings.snap_restored_full", snapshot.Name, res.GroupCount, res.ItemCount),
+                        Loc.T("app.name"),
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
+                return;
+            }
+
+            int applied = ConfigManager.ApplyLayoutRects(config.Groups, snapshot.Rects);
+            if (applied > 0 && groupsHidden)
+            {
+                groupsHidden = false;
+                foreach (GroupWindow w in windows)
+                {
+                    w.Show();
+                }
+            }
             foreach (GroupWindow w in windows)
             {
                 ClampModelIntoWorkArea(w.Model);
                 w.SyncBoundsFromModel();
             }
             SaveConfig();
+
+            if (applied > 0)
+            {
+                MessageBox.Show(Loc.Tf("settings.snap_restored", snapshot.Name, applied), Loc.T("app.name"), MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else
+            {
+                MessageBox.Show(Loc.Tf("settings.snap_no_match", snapshot.Name), Loc.T("app.name"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private void DeleteSnapshot(LayoutSnapshot snapshot)
@@ -1147,30 +1293,22 @@ namespace DeskCategory
                 try
                 {
                     AppConfig imported = ConfigManager.ImportFromFile(dlg.FileName);
-                    // Preserve local machine's AutoStart state rather than silently enabling from untrusted backup
-                    imported.AutoStartWithWindows = config.AutoStartWithWindows;
-
-                    // Restore current managed DesktopStorage & hidden system icons before replacing config
-                    if (config != null && config.Groups != null)
+                    bool? overwriteSnapshots = null;
+                    if (imported.Snapshots != null && imported.Snapshots.Count > 0)
                     {
-                        foreach (GroupModel existing in config.Groups)
-                        {
-                            if (existing != null && existing.Kind == GroupKind.Virtual)
-                            {
-                                RestoreVirtualItemsToDesktop(existing);
-                            }
-                        }
+                        SnapshotImportMode mode = SnapshotImportModeDialog.Show(imported.Snapshots.Count, null);
+                        if (mode == SnapshotImportMode.Cancel) return false;
+                        overwriteSnapshots = (mode == SnapshotImportMode.Overwrite);
                     }
 
-                    foreach (GroupWindow w in windows.ToList())
-                    {
-                        w.Close();
-                    }
-                    windows.Clear();
-                    config = imported;
-                    Loc.SetLanguage(config.Language);
-                    CreateAllGroupWindows();
-                    ApplySettingsFromWindow(true, true);
+                    bool nativeIconChanged = (config.HideNativeDesktopIcons != imported.HideNativeDesktopIcons);
+                    bool languageChanged = !string.Equals(
+                        Loc.NormalizeLanguageCode(config.Language),
+                        Loc.NormalizeLanguageCode(imported.Language),
+                        StringComparison.OrdinalIgnoreCase);
+
+                    ConfigManager.ApplyImportedPreferences(config, imported, overwriteSnapshots);
+                    ApplySettingsFromWindow(nativeIconChanged, languageChanged);
                     MessageBox.Show(Loc.T("import_cfg.success"), Loc.T("app.name"), MessageBoxButton.OK, MessageBoxImage.Information);
                     return true;
                 }

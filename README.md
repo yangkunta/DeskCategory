@@ -53,9 +53,16 @@
 
 - **系統需求**：Windows 10 / 11 (x64)、.NET Framework 4.8（Windows 內建）。
 - **安裝方式**：於 GitHub Releases 下載 `DeskCategory-<version>-x64.msi`（Per-User 安裝，免系統管理員權限）或免安裝 `.zip`。
-- **自動更新**：內建 GitHub Releases 版本檢查（每 24 小時最多檢查一次，可於偏好設定關閉或手動檢查），並強制驗證 `SHA256SUMS.txt` 雜湊後才啟動 `.msi` 安裝程式。
+- **自動更新**：內建 GitHub Releases 版本檢查（每 24 小時最多檢查一次，可於偏好設定關閉或手動檢查），並強制驗證 `SHA256SUMS.txt` 雜湊與 Windows Authenticode 簽章後才啟動 `.msi` 安裝程式。
+- **防竄改與官方來源驗證**：每次正式 Release 皆附帶 `SHA256SUMS.txt` 與 **GitHub Build Provenance Attestation**（可透過 `gh attestation verify DeskCategory-<version>-x64.msi --owner yangkunta` 驗證建置來源），並已整合 **SignPath Foundation** 免費開源程式碼簽章流程。
 - **自行編譯**：執行 `Build.bat`，將使用系統內建 `csc.exe` 編譯出 `DeskCategory.exe`（無需安裝 Visual Studio 或第三方套件）。
 - **啟動方式**：執行 `DeskCategory.exe`，程式將常駐於右下角系統匣。
+
+### 贊助與支持
+
+如果 DeskCategory 對您有幫助，歡迎請作者喝杯珍奶支持開發與維護：
+
+[![請我喝珍奶！](https://img.shields.io/badge/%E8%AB%8B%E6%88%91%E5%96%9D%E7%8F%8D%E5%A5%B6%EF%BC%81-A0ADA6?style=for-the-badge)](https://line2any.bobaboba.me)
 
 ---
 
@@ -106,12 +113,19 @@
 
 - **Requirements**: Windows 10 / 11 (x64) with .NET Framework 4.8 (built into Windows).
 - **Installer**: Download `DeskCategory-<version>-x64.msi` (per-user installer, no admin elevation required) or the portable `.zip` from GitHub Releases.
-- **Auto-Update**: Built-in GitHub Releases version checker (up to once every 24h on startup, configurable in Preferences) that strictly enforces `SHA256SUMS.txt` verification before launching the `.msi` installer.
+- **Auto-Update**: Built-in GitHub Releases version checker (up to once every 24h on startup, configurable in Preferences) that strictly enforces `SHA256SUMS.txt` and Windows Authenticode signature verification before launching the `.msi` installer.
+- **Anti-Tampering & Provenance Verification**: Every official release ships with `SHA256SUMS.txt` and **GitHub Build Provenance Attestations** (verify authenticity via `gh attestation verify DeskCategory-<version>-x64.msi --owner yangkunta`), with **SignPath Foundation** free OSS code signing wired into the release pipeline.
 - **Build from source**: Run `Build.bat` to compile `DeskCategory.exe` directly with the built-in `csc.exe` compiler (no Visual Studio or third-party dependencies required).
 - **Run**: Launch `DeskCategory.exe`; manage groups from the desktop or the system tray icon.
+
+### Support / Sponsor
+
+If you find DeskCategory useful, consider supporting its ongoing development:
+
+[![Give me a Boba!](https://img.shields.io/badge/Give%20me%20a%20Boba!-A0ADA6?style=for-the-badge)](https://line2any.bobaboba.me)
 
 ---
 
 ## License
 
-Apache-2.0 License — see [LICENSE](LICENSE) for details.
+GNU General Public License v3.0 (GPL-3.0) — see [LICENSE](LICENSE) for details.

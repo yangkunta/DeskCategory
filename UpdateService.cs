@@ -408,6 +408,8 @@ namespace DeskCategory
                     throw new InvalidDataException(Loc.T("update.hash_mismatch"));
                 }
 
+                VerifyDownloadedMsiAuthenticode(Win32Interop.GetCurrentExecutablePath(), partPath);
+
                 if (File.Exists(finalPath))
                 {
                     File.Delete(finalPath);
@@ -599,6 +601,34 @@ namespace DeskCategory
             }
         }
 
+        public static void VerifyDownloadedMsiAuthenticode(string currentExePath, string downloadedMsiPath)
+        {
+            AuthenticodeStatus msiStatus = Win32Interop.VerifyAuthenticodeSignature(downloadedMsiPath);
+            if (msiStatus == AuthenticodeStatus.InvalidOrUntrusted)
+            {
+                throw new InvalidDataException(Loc.T("update.signature_invalid"));
+            }
+
+            if (!string.IsNullOrWhiteSpace(currentExePath) &&
+                File.Exists(currentExePath) &&
+                Win32Interop.VerifyAuthenticodeSignature(currentExePath) == AuthenticodeStatus.Valid)
+            {
+                if (msiStatus != AuthenticodeStatus.Valid)
+                {
+                    throw new InvalidDataException(Loc.T("update.signature_invalid"));
+                }
+
+                string currentSubject = Win32Interop.GetAuthenticodeSignerSubject(currentExePath);
+                string msiSubject = Win32Interop.GetAuthenticodeSignerSubject(downloadedMsiPath);
+                if (string.IsNullOrWhiteSpace(currentSubject) ||
+                    string.IsNullOrWhiteSpace(msiSubject) ||
+                    !string.Equals(currentSubject.Trim(), msiSubject.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException(Loc.T("update.signature_invalid"));
+                }
+            }
+        }
+
         public static void LaunchVerifiedInstaller(string verifiedMsiPath)
         {
             if (string.IsNullOrWhiteSpace(verifiedMsiPath) || !File.Exists(verifiedMsiPath))
@@ -614,6 +644,8 @@ namespace DeskCategory
             {
                 throw new UnauthorizedAccessException("Refused to launch installer outside Updates directory.");
             }
+
+            VerifyDownloadedMsiAuthenticode(Win32Interop.GetCurrentExecutablePath(), fullMsi);
 
             string systemDir = Environment.GetFolderPath(Environment.SpecialFolder.System);
             string msiexecPath = Path.Combine(systemDir, "msiexec.exe");

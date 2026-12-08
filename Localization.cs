@@ -119,6 +119,10 @@ namespace DeskCategory
             ZhTw["cfg.public_desktop_admin"] = "「{0}」位於系統公用桌面且需要系統管理員權限才能移出，已先以捷徑連結加入分類框。";
             ZhTw["cfg.move_failed"] = "無法移出桌面項目「{0}」：{1}，已先以連結加入分類框。";
             ZhTw["cfg.restore_failed"] = "無法將項目「{0}」還原至桌面，仍保留於分類框內以避免遺失。";
+            ZhTw["group.restore_locked_abort"] = "有 {0} 個收納項目因檔案正在使用中或權限不足而無法還原至桌面，已保留於原分類框內以免遺失。請關閉相關程式後再試。";
+            ZhTw["settings.snap_locked_recovery_group"] = "無法還原項目（還原前保留）";
+            ZhTw["cfg.reparse_not_moved"] = "「{0}」為符號連結或雲端佔位檔案，無法直接搬離桌面。";
+            ZhTw["cfg.unmovable_desktop_confirm"] = "{0}\n\n是否改為「僅建立連結」加入分類框？（原檔案將保留於 Windows 桌面）";
             ZhTw["cfg.unsafe_path_blocked"] = "基於安全性考量，已阻擋不安全的網路路徑或未受允許的項目：\n{0}";
 
             // Group Window
@@ -292,6 +296,14 @@ namespace DeskCategory
             ZhTw["settings.snap_name_prompt"] = "請為此佈局快照命名：";
             ZhTw["settings.snap_prefix"] = "我的佈局 ";
             ZhTw["settings.snap_item_fmt"] = "{0}  —  {1}  ({2} 個框 | {3})";
+            ZhTw["settings.snap_item_full_fmt"] = "{0}  —  {1}  ({2} 個框 / {3} 項 | {4})";
+            ZhTw["settings.snap_select_first"] = "請先從清單中選取一個佈局快照。";
+            ZhTw["settings.snap_confirm_title"] = "確認還原佈局快照";
+            ZhTw["settings.snap_confirm_msg"] = "確定要還原佈局快照「{0}」嗎？\n\n⚠️ 若目前桌面佈局尚未備份，請先按「📸 儲存佈局快照」備份後再進行還原。\n\n還原運作機制說明：\n• 分類框結構、位置大小、捲起狀態、外觀樣式與框內項目順序將恢復至快照當下狀態。\n• 快照後才新增進分類框的桌面檔案，會安全還原回 Windows 桌面（一般檔案連結僅移出分類框，不刪除原檔）。\n• 快照內曾移回桌面的檔案會自動重新收納回分類框；已從磁碟刪除找不到的項目則會自動略過並回報數量。\n• 資料夾連結僅還原框體與路徑，不會異動實體資料夾內的檔案。";
+            ZhTw["settings.snap_restored"] = "已還原佈局快照「{0}」（套用 {1} 個分類框）。";
+            ZhTw["settings.snap_restored_full"] = "已還原佈局快照「{0}」（{1} 個分類框，共 {2} 個項目）。";
+            ZhTw["settings.snap_restored_full_notes"] = "已還原佈局快照「{0}」（{1} 個分類框，共 {2} 個項目）。\n• 略過已不存在的檔案：{3} 項\n• 還原回桌面失敗（檔案可能被鎖定）：{4} 項";
+            ZhTw["settings.snap_no_match"] = "快照「{0}」中沒有符合目前分類框的項目（原分類框可能已被刪除或重建）。";
             ZhTw["settings.export_btn"] = "匯出設定 JSON...";
             ZhTw["settings.import_btn"] = "從 JSON 還原設定...";
             ZhTw["settings.open_cfg_btn"] = "開啟設定資料夾";
@@ -319,6 +331,7 @@ namespace DeskCategory
             ZhTw["help.s4.body"] = "• 支援繁體中文與英文介面切換，提供 6 組精選流行配色（深淺各半），並可獨立自訂標題列顏色、框內底色與背景不透明度（預設 95%）。\n• 於「偏好設定 → 佈局快照與備份」可建立多組桌面佈局快照、匯出/匯入 JSON 設定檔，或一鍵還原所有收納項目。";
             ZhTw["help.dont_show"] = "下次啟動時不再顯示此使用說明";
             ZhTw["help.start_btn"] = "開始使用";
+            ZhTw["sponsor.btn"] = "請我喝珍奶！";
 
             // Tray & Manager
             ZhTw["tray.tooltip"] = "DeskCategory 桌面分類整理工具";
@@ -345,14 +358,20 @@ namespace DeskCategory
             ZhTw["folder.browse_desc"] = "選擇要連結到桌面「資料夾連結」的本機實體資料夾";
             ZhTw["new_virtual.title"] = "新增虛擬分類框";
             ZhTw["new_virtual.prompt"] = "請輸入分類名稱：";
-            ZhTw["snapshot.default_prefix"] = "佈局 ";
+            ZhTw["snapshot.default_prefix"] = "我的佈局 ";
             ZhTw["export.title"] = "匯出 DeskCategory 設定備份";
             ZhTw["export.filter"] = "JSON 設定檔 (*.json)|*.json";
             ZhTw["export.success"] = "已成功匯出設定至：\n{0}";
             ZhTw["export.failed"] = "匯出失敗：{0}";
             ZhTw["import_cfg.title"] = "從 JSON 還原 DeskCategory 設定";
-            ZhTw["import_cfg.success"] = "設定已成功還原！";
+            ZhTw["import_cfg.success"] = "已成功匯入偏好設定！（您目前的桌面分類框與項目保持不變）";
             ZhTw["import_cfg.failed"] = "還原設定失敗：{0}";
+            ZhTw["import_snap.title"] = "匯入佈局快照選項";
+            ZhTw["import_snap.prompt"] = "此設定檔包含 {0} 筆佈局快照紀錄（本次匯入僅套用偏好設定，不會更動您目前的桌面分類框與項目）。\n請選擇如何處理佈局快照紀錄：";
+            ZhTw["import_snap.overwrite"] = "覆蓋目前的佈局快照紀錄";
+            ZhTw["import_snap.append"] = "不覆蓋，僅附加匯入的佈局快照紀錄";
+            ZhTw["import_snap.confirm_btn"] = "是";
+            ZhTw["import_snap.cancel_btn"] = "取消";
 
             // Updates
             ZhTw["update.title"] = "DeskCategory 版本更新";
@@ -370,6 +389,7 @@ namespace DeskCategory
             ZhTw["update.verifying"] = "正在驗證 SHA-256 檔案雜湊...";
             ZhTw["update.missing_checksum"] = "此版本缺少 SHA256SUMS.txt 校驗檔，為確保安全已中止自動安裝，請改點「開啟 GitHub 下載頁」手動下載。";
             ZhTw["update.hash_mismatch"] = "檔案 SHA-256 驗證失敗，已刪除下載檔案。請改由 GitHub 頁面手動確認。";
+            ZhTw["update.signature_invalid"] = "下載的安裝程式數位簽章驗證失敗或與官方發行者不符，為安全起見已中止安裝。";
             ZhTw["update.download_failed"] = "下載更新失敗：{0}";
             ZhTw["update.launching"] = "驗證通過！正在啟動安裝程式並關閉目前視窗...";
             ZhTw["update.no_msi_hint"] = "此版本未包含 .msi 安裝檔，請點擊「開啟 GitHub 下載頁」下載。";
@@ -422,6 +442,10 @@ namespace DeskCategory
             EnUs["cfg.public_desktop_admin"] = "\"{0}\" is on the Public Desktop and requires administrator rights to move. Added as a shortcut reference instead.";
             EnUs["cfg.move_failed"] = "Could not move desktop item \"{0}\": {1}. Added as a shortcut reference instead.";
             EnUs["cfg.restore_failed"] = "Could not restore \"{0}\" back to Desktop. Kept in group to avoid data loss.";
+            EnUs["group.restore_locked_abort"] = "{0} managed item(s) could not be restored to Desktop (file may be locked or require elevation) and were kept in the group to prevent data loss.";
+            EnUs["settings.snap_locked_recovery_group"] = "Unrestored Items (Preserved)";
+            EnUs["cfg.reparse_not_moved"] = "\"{0}\" is a symbolic link or cloud placeholder and cannot be moved off Desktop.";
+            EnUs["cfg.unmovable_desktop_confirm"] = "{0}\n\nAdd it to the group as a link only? (The original file will remain on your Windows Desktop.)";
             EnUs["cfg.unsafe_path_blocked"] = "Blocked an unsafe network path or disallowed item for security:\n{0}";
 
             // Group Window
@@ -595,6 +619,14 @@ namespace DeskCategory
             EnUs["settings.snap_name_prompt"] = "Enter a name for this layout snapshot:";
             EnUs["settings.snap_prefix"] = "My Layout ";
             EnUs["settings.snap_item_fmt"] = "{0}  —  {1}  ({2} groups | {3})";
+            EnUs["settings.snap_item_full_fmt"] = "{0}  —  {1}  ({2} groups / {3} items | {4})";
+            EnUs["settings.snap_select_first"] = "Please select a layout snapshot from the list first.";
+            EnUs["settings.snap_confirm_title"] = "Confirm Snapshot Restore";
+            EnUs["settings.snap_confirm_msg"] = "Restore layout snapshot \"{0}\"?\n\n⚠️ If your current desktop layout has not been backed up yet, please click \"📸 Save Layout Snapshot\" first.\n\nHow Snapshot Restore Works:\n• Group structure, positions, sizes, roll-up state, styles, and item order will revert to this snapshot.\n• Desktop files added to groups after this snapshot will be safely restored back to your Windows Desktop (regular links are simply removed without deleting source files).\n• Snapshot desktop items currently on your Windows Desktop will be moved back into their groups; files deleted from disk will be skipped and reported.\n• Linked Folders only restore the group frame and folder path without modifying files inside.";
+            EnUs["settings.snap_restored"] = "Restored layout snapshot \"{0}\" ({1} group(s) updated).";
+            EnUs["settings.snap_restored_full"] = "Restored layout snapshot \"{0}\" ({1} group(s), {2} item(s)).";
+            EnUs["settings.snap_restored_full_notes"] = "Restored layout snapshot \"{0}\" ({1} group(s), {2} item(s)).\n• Skipped missing files: {3}\n• Failed to restore to Desktop (file may be locked): {4}";
+            EnUs["settings.snap_no_match"] = "No current groups matched snapshot \"{0}\" (the original groups may have been deleted or recreated).";
             EnUs["settings.export_btn"] = "Export JSON...";
             EnUs["settings.import_btn"] = "Restore JSON...";
             EnUs["settings.open_cfg_btn"] = "Open Config Folder";
@@ -622,6 +654,7 @@ namespace DeskCategory
             EnUs["help.s4.body"] = "• Switch between Traditional Chinese and English anytime, pick from 6 curated dark/light themes, or customize header/body colors and opacity (default 95%).\n• Save multi-monitor layout snapshots, export/import JSON backups, or restore all items from Preferences.";
             EnUs["help.dont_show"] = "Do not show this guide on startup";
             EnUs["help.start_btn"] = "Get Started";
+            EnUs["sponsor.btn"] = "Give me a Boba!";
 
             // Tray & Manager
             EnUs["tray.tooltip"] = "DeskCategory Desktop Organizer";
@@ -648,14 +681,20 @@ namespace DeskCategory
             EnUs["folder.browse_desc"] = "Select a local folder to mirror in the Linked Folder";
             EnUs["new_virtual.title"] = "New Virtual Group";
             EnUs["new_virtual.prompt"] = "Enter a group name:";
-            EnUs["snapshot.default_prefix"] = "Layout ";
+            EnUs["snapshot.default_prefix"] = "My Layout ";
             EnUs["export.title"] = "Export DeskCategory Backup";
             EnUs["export.filter"] = "JSON Config (*.json)|*.json";
             EnUs["export.success"] = "Configuration exported successfully to:\n{0}";
             EnUs["export.failed"] = "Export failed: {0}";
             EnUs["import_cfg.title"] = "Restore DeskCategory Backup from JSON";
-            EnUs["import_cfg.success"] = "Configuration restored successfully!";
+            EnUs["import_cfg.success"] = "Preferences imported successfully! (Your current desktop groups and items remain unchanged.)";
             EnUs["import_cfg.failed"] = "Restore failed: {0}";
+            EnUs["import_snap.title"] = "Import Layout Snapshots";
+            EnUs["import_snap.prompt"] = "This settings file contains {0} layout snapshot record(s) (importing only applies preferences and will not touch your current desktop groups or items).\nChoose how to handle layout snapshots:";
+            EnUs["import_snap.overwrite"] = "Overwrite current layout snapshot records";
+            EnUs["import_snap.append"] = "Keep current records and append imported snapshots";
+            EnUs["import_snap.confirm_btn"] = "Yes";
+            EnUs["import_snap.cancel_btn"] = "Cancel";
 
             // Updates
             EnUs["update.title"] = "DeskCategory Software Update";
@@ -673,6 +712,7 @@ namespace DeskCategory
             EnUs["update.verifying"] = "Verifying SHA-256 checksum...";
             EnUs["update.missing_checksum"] = "SHA256SUMS.txt is missing for this release. Auto-install was aborted for safety; please use Open GitHub Release Page.";
             EnUs["update.hash_mismatch"] = "SHA-256 verification failed. Downloaded file deleted for safety.";
+            EnUs["update.signature_invalid"] = "The downloaded installer's digital signature is invalid or does not match the official publisher. Installation was aborted for safety.";
             EnUs["update.download_failed"] = "Update download failed: {0}";
             EnUs["update.launching"] = "Verified! Launching installer and exiting DeskCategory...";
             EnUs["update.no_msi_hint"] = "No .msi installer asset found in this release. Please use Open GitHub Release Page.";

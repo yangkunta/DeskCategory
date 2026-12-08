@@ -227,82 +227,7 @@ namespace DeskCategory
             cfg.AutoRules = cleanRules.Count > 0 ? cleanRules : CreateDefaultAutoRules();
 
             // Sanitize Groups and Items
-            var cleanGroups = new List<GroupModel>();
-            foreach (GroupModel group in cfg.Groups)
-            {
-                if (group == null) continue;
-                if (string.IsNullOrWhiteSpace(group.Id)) group.Id = Guid.NewGuid().ToString("N");
-                if (string.IsNullOrWhiteSpace(group.Title)) group.Title = Loc.T("common.unnamed");
-                if (!Enum.IsDefined(typeof(GroupKind), group.Kind)) group.Kind = GroupKind.Virtual;
-                if (!Enum.IsDefined(typeof(GroupSortField), group.SortField)) group.SortField = GroupSortField.Manual;
-
-                if (group.Kind == GroupKind.LinkedFolder)
-                {
-                    if (!Win32Interop.IsSafeLocalDirectoryPath(group.FolderPath))
-                    {
-                        group.FolderPath = string.Empty;
-                    }
-                }
-                else
-                {
-                    group.FolderPath = string.Empty;
-                }
-
-                if (group.Style == null) group.Style = new GroupStyleOverride();
-                if (group.Style.FontSize.HasValue)
-                {
-                    double fs = group.Style.FontSize.Value;
-                    if (double.IsNaN(fs) || double.IsInfinity(fs) || fs < 8 || fs > 24) group.Style.FontSize = 12.0;
-                }
-                if (group.Style.BackgroundOpacity.HasValue)
-                {
-                    double op = group.Style.BackgroundOpacity.Value;
-                    if (double.IsNaN(op) || double.IsInfinity(op) || op < 0.15 || op > 1.0) group.Style.BackgroundOpacity = 0.95;
-                }
-                if (group.Style.ViewMode.HasValue && !Enum.IsDefined(typeof(GroupViewMode), group.Style.ViewMode.Value))
-                {
-                    group.Style.ViewMode = cfg.GlobalViewMode;
-                }
-
-                if (double.IsNaN(group.Left) || double.IsInfinity(group.Left) || Math.Abs(group.Left) > 65536) group.Left = 60;
-                if (double.IsNaN(group.Top) || double.IsInfinity(group.Top) || Math.Abs(group.Top) > 65536) group.Top = 60;
-                if (double.IsNaN(group.Width) || double.IsInfinity(group.Width) || group.Width < 160 || group.Width > 16384) group.Width = 300;
-                if (double.IsNaN(group.ExpandedHeight) || double.IsInfinity(group.ExpandedHeight) || group.ExpandedHeight < 120 || group.ExpandedHeight > 16384)
-                {
-                    bool validH = !double.IsNaN(group.Height) && !double.IsInfinity(group.Height) && group.Height >= 140 && group.Height <= 16384;
-                    group.ExpandedHeight = validH ? group.Height : 260;
-                }
-                if (group.IsRolledUp)
-                {
-                    if (double.IsNaN(group.Height) || double.IsInfinity(group.Height) || group.Height < 24 || group.Height > 16384) group.Height = 36;
-                }
-                else if (double.IsNaN(group.Height) || double.IsInfinity(group.Height) || group.Height < 120 || group.Height > 16384)
-                {
-                    group.Height = group.ExpandedHeight;
-                }
-
-                var cleanItems = new List<GroupItemModel>();
-                if (group.Items != null)
-                {
-                    foreach (GroupItemModel item in group.Items)
-                    {
-                        if (item == null || string.IsNullOrWhiteSpace(item.TargetPath)) continue;
-                        if (!Win32Interop.IsSafeLocalOrShellPath(item.TargetPath)) continue;
-                        if (string.IsNullOrWhiteSpace(item.Id)) item.Id = Guid.NewGuid().ToString("N");
-                        if (!string.IsNullOrWhiteSpace(item.OriginalDesktopPath) &&
-                            !IsPathOnWindowsDesktop(item.OriginalDesktopPath) &&
-                            !Win32Interop.IsShellClsidPath(item.OriginalDesktopPath))
-                        {
-                            // Strip untrusted/spoofed OriginalDesktopPath outside Desktop
-                            item.OriginalDesktopPath = null;
-                        }
-                        cleanItems.Add(item);
-                    }
-                }
-                group.Items = cleanItems;
-                cleanGroups.Add(group);
-            }
-            cfg.Groups = cleanGroups;
+            cfg.Groups = SanitizeGroupList(cfg.Groups, cfg.GlobalViewMode);
 
             if (cfg.Snapshots == null) cfg.Snapshots = new List<LayoutSnapshot>();
             var cleanSnapshots = new List<LayoutSnapshot>();
@@ -313,6 +238,7 @@ namespace DeskCategory
                 if (snap.CreatedAt == null) snap.CreatedAt = string.Empty;
                 if (snap.DisplaySignature == null) snap.DisplaySignature = string.Empty;
                 if (snap.Rects == null) snap.Rects = new List<GroupLayoutRect>();
+                snap.Groups = snap.Groups != null ? SanitizeGroupList(snap.Groups, cfg.GlobalViewMode) : new List<GroupModel>();
                 snap.Rects = snap.Rects.Where(r => r != null).ToList();
                 cleanSnapshots.Add(snap);
             }
@@ -385,9 +311,142 @@ namespace DeskCategory
             }
         }
 
+        public static AppConfig CreatePreferencesExportCopy(AppConfig source)
+        {
+            var export = new AppConfig();
+            if (source == null) return export;
+
+            export.ConfigVersion = source.ConfigVersion;
+            export.Language = source.Language;
+            export.Theme = source.Theme;
+            export.EnableBlur = source.EnableBlur;
+            export.GlobalHeaderColorHex = source.GlobalHeaderColorHex;
+            export.GlobalBodyColorHex = source.GlobalBodyColorHex;
+            export.GlobalOpacity = source.GlobalOpacity;
+            export.GlobalFontSize = source.GlobalFontSize;
+            export.GlobalViewMode = source.GlobalViewMode;
+            export.HideNativeDesktopIcons = source.HideNativeDesktopIcons;
+            export.RestoreDesktopIconsOnExit = source.RestoreDesktopIconsOnExit;
+            export.LockLayout = source.LockLayout;
+            export.SnapToGrid = source.SnapToGrid;
+            export.GridSize = source.GridSize;
+            export.SnapToGroups = source.SnapToGroups;
+            export.EnableHoverUnroll = source.EnableHoverUnroll;
+            export.EnableDesktopDoubleClickToggle = source.EnableDesktopDoubleClickToggle;
+            export.EnableDesktopDragCreate = source.EnableDesktopDragCreate;
+            export.NewGroupHotkey = source.NewGroupHotkey;
+            export.ToggleHideHotkey = source.ToggleHideHotkey;
+            export.QuickSearchHotkey = source.QuickSearchHotkey;
+            export.ShowWelcomeOnStartup = source.ShowWelcomeOnStartup;
+            export.MonitorDesktopNewFiles = source.MonitorDesktopNewFiles;
+            export.AutoCheckUpdates = source.AutoCheckUpdates;
+
+            if (source.AutoRules != null)
+            {
+                export.AutoRules = source.AutoRules
+                    .Where(r => r != null)
+                    .Select(r => new AutoRuleModel
+                    {
+                        CategoryName = r.CategoryName,
+                        HeaderColorHex = r.HeaderColorHex,
+                        MatchFolders = r.MatchFolders,
+                        Extensions = r.Extensions != null ? new List<string>(r.Extensions) : new List<string>()
+                    })
+                    .ToList();
+            }
+
+            if (source.Snapshots != null)
+            {
+                export.Snapshots = source.Snapshots
+                    .Where(s => s != null)
+                    .Select(s => new LayoutSnapshot
+                    {
+                        Name = s.Name,
+                        CreatedAt = s.CreatedAt,
+                        DisplaySignature = s.DisplaySignature,
+                        Rects = s.Rects != null
+                            ? s.Rects.Where(r => r != null).Select(r => new GroupLayoutRect
+                            {
+                                GroupId = r.GroupId,
+                                Left = r.Left,
+                                Top = r.Top,
+                                Width = r.Width,
+                                Height = r.Height,
+                                IsRolledUp = r.IsRolledUp,
+                                ExpandedHeight = r.ExpandedHeight
+                            }).ToList()
+                            : new List<GroupLayoutRect>(),
+                        Groups = CloneGroupModels(s.Groups)
+                    })
+                    .ToList();
+            }
+
+            export.Groups = new List<GroupModel>();
+            export.DisplayLayouts = new Dictionary<string, List<GroupLayoutRect>>(StringComparer.OrdinalIgnoreCase);
+            return export;
+        }
+
+        public static void ApplyImportedPreferences(AppConfig target, AppConfig imported, bool? overwriteSnapshots)
+        {
+            if (target == null || imported == null) return;
+
+            target.Language = imported.Language;
+            target.Theme = imported.Theme;
+            target.EnableBlur = imported.EnableBlur;
+            target.GlobalHeaderColorHex = imported.GlobalHeaderColorHex;
+            target.GlobalBodyColorHex = imported.GlobalBodyColorHex;
+            target.GlobalOpacity = imported.GlobalOpacity;
+            target.GlobalFontSize = imported.GlobalFontSize;
+            target.GlobalViewMode = imported.GlobalViewMode;
+            target.HideNativeDesktopIcons = imported.HideNativeDesktopIcons;
+            target.RestoreDesktopIconsOnExit = imported.RestoreDesktopIconsOnExit;
+            target.LockLayout = imported.LockLayout;
+            target.SnapToGrid = imported.SnapToGrid;
+            target.GridSize = imported.GridSize;
+            target.SnapToGroups = imported.SnapToGroups;
+            target.EnableHoverUnroll = imported.EnableHoverUnroll;
+            target.EnableDesktopDoubleClickToggle = imported.EnableDesktopDoubleClickToggle;
+            target.EnableDesktopDragCreate = imported.EnableDesktopDragCreate;
+            target.NewGroupHotkey = imported.NewGroupHotkey;
+            target.ToggleHideHotkey = imported.ToggleHideHotkey;
+            target.QuickSearchHotkey = imported.QuickSearchHotkey;
+            target.ShowWelcomeOnStartup = imported.ShowWelcomeOnStartup;
+            target.MonitorDesktopNewFiles = imported.MonitorDesktopNewFiles;
+            target.AutoCheckUpdates = imported.AutoCheckUpdates;
+
+            if (imported.AutoRules != null && imported.AutoRules.Count > 0)
+            {
+                target.AutoRules = imported.AutoRules
+                    .Where(r => r != null)
+                    .Select(r => new AutoRuleModel
+                    {
+                        CategoryName = r.CategoryName,
+                        HeaderColorHex = r.HeaderColorHex,
+                        MatchFolders = r.MatchFolders,
+                        Extensions = r.Extensions != null ? new List<string>(r.Extensions) : new List<string>()
+                    })
+                    .ToList();
+            }
+
+            if (overwriteSnapshots.HasValue && imported.Snapshots != null)
+            {
+                List<LayoutSnapshot> clonedSnaps = CreatePreferencesExportCopy(imported).Snapshots;
+                if (overwriteSnapshots.Value)
+                {
+                    target.Snapshots = clonedSnaps;
+                }
+                else
+                {
+                    if (target.Snapshots == null) target.Snapshots = new List<LayoutSnapshot>();
+                    target.Snapshots.AddRange(clonedSnaps);
+                }
+            }
+        }
+
         public static void ExportToFile(string filePath, AppConfig config)
         {
-            string json = SerializeConfig(config);
+            AppConfig exportCopy = CreatePreferencesExportCopy(config);
+            string json = SerializeConfig(exportCopy);
             File.WriteAllText(filePath, json, new UTF8Encoding(false));
         }
 
@@ -569,14 +628,15 @@ namespace DeskCategory
             return list;
         }
 
-        public static void ApplyLayoutRects(IEnumerable<GroupModel> groups, IEnumerable<GroupLayoutRect> rects)
+        public static int ApplyLayoutRects(IEnumerable<GroupModel> groups, IEnumerable<GroupLayoutRect> rects)
         {
-            if (groups == null || rects == null) return;
+            if (groups == null || rects == null) return 0;
             var map = rects
                 .Where(r => r != null && !string.IsNullOrEmpty(r.GroupId))
                 .GroupBy(r => r.GroupId)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
+            int applied = 0;
             foreach (GroupModel g in groups)
             {
                 GroupLayoutRect rect;
@@ -592,8 +652,364 @@ namespace DeskCategory
                     g.IsRolledUp = rect.IsRolledUp;
                     double targetH = (!double.IsNaN(rect.Height) && !double.IsInfinity(rect.Height)) ? Math.Min(16384, rect.Height) : g.ExpandedHeight;
                     g.Height = g.IsRolledUp ? 36 : Math.Max(140, targetH);
+                    applied++;
                 }
             }
+            return applied;
+        }
+
+        public class SnapshotRestoreResult
+        {
+            public int GroupCount { get; set; }
+            public int ItemCount { get; set; }
+            public int RestoredToDesktopCount { get; set; }
+            public int ReCollectedFromDesktopCount { get; set; }
+            public int SkippedMissingCount { get; set; }
+            public int RestoreFailedCount { get; set; }
+        }
+
+        private static List<GroupModel> SanitizeGroupList(List<GroupModel> rawGroups, GroupViewMode fallbackViewMode)
+        {
+            var cleanGroups = new List<GroupModel>();
+            if (rawGroups == null) return cleanGroups;
+
+            foreach (GroupModel group in rawGroups)
+            {
+                if (group == null) continue;
+                if (string.IsNullOrWhiteSpace(group.Id)) group.Id = Guid.NewGuid().ToString("N");
+                if (string.IsNullOrWhiteSpace(group.Title)) group.Title = Loc.T("common.unnamed");
+
+                if (!Enum.IsDefined(typeof(GroupKind), group.Kind)) group.Kind = GroupKind.Virtual;
+                if (!Enum.IsDefined(typeof(GroupSortField), group.SortField)) group.SortField = GroupSortField.Manual;
+
+                if (group.Kind == GroupKind.LinkedFolder)
+                {
+                    if (!Win32Interop.IsSafeLocalDirectoryPath(group.FolderPath))
+                    {
+                        group.FolderPath = string.Empty;
+                    }
+                }
+                else
+                {
+                    group.FolderPath = string.Empty;
+                }
+
+                if (group.Style == null) group.Style = new GroupStyleOverride();
+                if (group.Style.FontSize.HasValue)
+                {
+                    double fs = group.Style.FontSize.Value;
+                    if (double.IsNaN(fs) || double.IsInfinity(fs) || fs < 8 || fs > 24) group.Style.FontSize = 12.0;
+                }
+                if (group.Style.BackgroundOpacity.HasValue)
+                {
+                    double op = group.Style.BackgroundOpacity.Value;
+                    if (double.IsNaN(op) || double.IsInfinity(op) || op < 0.15 || op > 1.0) group.Style.BackgroundOpacity = 0.95;
+                }
+                if (group.Style.ViewMode.HasValue && !Enum.IsDefined(typeof(GroupViewMode), group.Style.ViewMode.Value))
+                {
+                    group.Style.ViewMode = fallbackViewMode;
+                }
+
+                if (double.IsNaN(group.Left) || double.IsInfinity(group.Left) || Math.Abs(group.Left) > 65536) group.Left = 60;
+                if (double.IsNaN(group.Top) || double.IsInfinity(group.Top) || Math.Abs(group.Top) > 65536) group.Top = 60;
+                if (double.IsNaN(group.Width) || double.IsInfinity(group.Width) || group.Width < 160 || group.Width > 16384) group.Width = 300;
+                if (double.IsNaN(group.ExpandedHeight) || double.IsInfinity(group.ExpandedHeight) || group.ExpandedHeight < 120 || group.ExpandedHeight > 16384)
+                {
+                    bool validH = !double.IsNaN(group.Height) && !double.IsInfinity(group.Height) && group.Height >= 140 && group.Height <= 16384;
+                    group.ExpandedHeight = validH ? group.Height : 260;
+                }
+                if (group.IsRolledUp)
+                {
+                    if (double.IsNaN(group.Height) || double.IsInfinity(group.Height) || group.Height < 24 || group.Height > 16384) group.Height = 36;
+                }
+                else if (double.IsNaN(group.Height) || double.IsInfinity(group.Height) || group.Height < 120 || group.Height > 16384)
+                {
+                    group.Height = group.ExpandedHeight;
+                }
+
+                var cleanItems = new List<GroupItemModel>();
+                if (group.Items != null)
+                {
+                    foreach (GroupItemModel item in group.Items)
+                    {
+                        if (item == null || string.IsNullOrWhiteSpace(item.TargetPath)) continue;
+                        if (!Win32Interop.IsSafeLocalOrShellPath(item.TargetPath)) continue;
+                        if (string.IsNullOrWhiteSpace(item.Id)) item.Id = Guid.NewGuid().ToString("N");
+                        if (!string.IsNullOrWhiteSpace(item.OriginalDesktopPath) &&
+                            !IsPathOnWindowsDesktop(item.OriginalDesktopPath) &&
+                            !Win32Interop.IsShellClsidPath(item.OriginalDesktopPath))
+                        {
+                            item.OriginalDesktopPath = null;
+                        }
+                        cleanItems.Add(item);
+                    }
+                }
+                group.Items = cleanItems;
+                cleanGroups.Add(group);
+            }
+            return cleanGroups;
+        }
+
+        public static List<GroupModel> CloneGroupModels(IEnumerable<GroupModel> groups)
+        {
+            var clones = new List<GroupModel>();
+            if (groups == null) return clones;
+
+            foreach (GroupModel src in groups)
+            {
+                if (src == null) continue;
+                var styleCopy = new GroupStyleOverride();
+                if (src.Style != null)
+                {
+                    styleCopy.UseCustomStyle = src.Style.UseCustomStyle;
+                    styleCopy.HeaderColorHex = src.Style.HeaderColorHex;
+                    styleCopy.BodyColorHex = src.Style.BodyColorHex;
+                    styleCopy.BackgroundOpacity = src.Style.BackgroundOpacity;
+                    styleCopy.FontSize = src.Style.FontSize;
+                    styleCopy.ViewMode = src.Style.ViewMode;
+                }
+
+                var itemsCopy = new List<GroupItemModel>();
+                if (src.Items != null)
+                {
+                    foreach (GroupItemModel it in src.Items)
+                    {
+                        if (it == null) continue;
+                        itemsCopy.Add(new GroupItemModel
+                        {
+                            Id = string.IsNullOrWhiteSpace(it.Id) ? Guid.NewGuid().ToString("N") : it.Id,
+                            TargetPath = it.TargetPath,
+                            DisplayName = it.DisplayName,
+                            OriginalDesktopPath = it.OriginalDesktopPath
+                        });
+                    }
+                }
+
+                clones.Add(new GroupModel
+                {
+                    Id = string.IsNullOrWhiteSpace(src.Id) ? Guid.NewGuid().ToString("N") : src.Id,
+                    Title = src.Title,
+                    Kind = src.Kind,
+                    FolderPath = src.FolderPath,
+                    Left = src.Left,
+                    Top = src.Top,
+                    Width = src.Width,
+                    Height = src.Height,
+                    IsRolledUp = src.IsRolledUp,
+                    ExpandedHeight = src.ExpandedHeight,
+                    SortField = src.SortField,
+                    SortDescending = src.SortDescending,
+                    ShowInlineSearch = src.ShowInlineSearch,
+                    Style = styleCopy,
+                    Items = itemsCopy
+                });
+            }
+            return clones;
+        }
+
+        public static List<GroupModel> ReconcileGroupsForSnapshotRestore(
+            IEnumerable<GroupModel> currentGroups,
+            IEnumerable<GroupModel> snapshotGroups,
+            out SnapshotRestoreResult result)
+        {
+            result = new SnapshotRestoreResult();
+            List<GroupModel> restored = CloneGroupModels(snapshotGroups);
+
+            var wantedTargetPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var wantedOrigPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (GroupModel sg in restored)
+            {
+                if (sg.Kind != GroupKind.Virtual || sg.Items == null) continue;
+                foreach (GroupItemModel it in sg.Items)
+                {
+                    if (it == null || string.IsNullOrWhiteSpace(it.TargetPath)) continue;
+                    wantedTargetPaths.Add(it.TargetPath);
+                    if (!string.IsNullOrWhiteSpace(it.OriginalDesktopPath))
+                    {
+                        wantedOrigPaths.Add(it.OriginalDesktopPath);
+                    }
+                }
+            }
+
+            var currentManagedByOrigPath = new Dictionary<string, GroupItemModel>(StringComparer.OrdinalIgnoreCase);
+            var unRestoredLockedItems = new List<GroupItemModel>();
+            if (currentGroups != null)
+            {
+                foreach (GroupModel cg in currentGroups)
+                {
+                    if (cg == null || cg.Kind != GroupKind.Virtual || cg.Items == null) continue;
+                    foreach (GroupItemModel item in cg.Items)
+                    {
+                        if (item == null || string.IsNullOrWhiteSpace(item.TargetPath)) continue;
+                        if (!string.IsNullOrWhiteSpace(item.OriginalDesktopPath) &&
+                            (File.Exists(item.TargetPath) || Directory.Exists(item.TargetPath)) &&
+                            !currentManagedByOrigPath.ContainsKey(item.OriginalDesktopPath))
+                        {
+                            currentManagedByOrigPath[item.OriginalDesktopPath] = item;
+                        }
+
+                        bool isWanted = wantedTargetPaths.Contains(item.TargetPath) ||
+                                        (!string.IsNullOrWhiteSpace(item.OriginalDesktopPath) &&
+                                         (wantedOrigPaths.Contains(item.OriginalDesktopPath) ||
+                                          wantedTargetPaths.Contains(item.OriginalDesktopPath)));
+                        if (isWanted) continue;
+
+                        if (Win32Interop.IsShellClsidPath(item.TargetPath))
+                        {
+                            if (!string.IsNullOrEmpty(item.OriginalDesktopPath))
+                            {
+                                string clsid = Win32Interop.ExtractClsidFromShellPath(item.TargetPath);
+                                Win32Interop.SetSystemDesktopIconVisible(clsid, true);
+                            }
+                        }
+                        else if (IsPathInDesktopStorage(item.TargetPath))
+                        {
+                            if (File.Exists(item.TargetPath) || Directory.Exists(item.TargetPath))
+                            {
+                                string restoredPath;
+                                if (RestoreFromStorageToDesktop(item.TargetPath, item.OriginalDesktopPath, out restoredPath))
+                                {
+                                    result.RestoredToDesktopCount++;
+                                }
+                                else
+                                {
+                                    result.RestoreFailedCount++;
+                                    unRestoredLockedItems.Add(new GroupItemModel
+                                    {
+                                        Id = string.IsNullOrWhiteSpace(item.Id) ? Guid.NewGuid().ToString("N") : item.Id,
+                                        TargetPath = item.TargetPath,
+                                        DisplayName = item.DisplayName,
+                                        OriginalDesktopPath = item.OriginalDesktopPath
+                                    });
+                                }
+                            }
+                            else
+                            {
+                                CleanupEmptyStorageBucketForFile(item.TargetPath);
+                            }
+                        }
+                    }
+                }
+            }
+
+            var seenTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+
+            foreach (GroupModel sg in restored)
+            {
+                result.GroupCount++;
+                if (sg.Kind == GroupKind.LinkedFolder) continue;
+
+                var rebuilt = new List<GroupItemModel>();
+                if (sg.Items != null)
+                {
+                    foreach (GroupItemModel item in sg.Items)
+                    {
+                        if (item == null || string.IsNullOrWhiteSpace(item.TargetPath)) continue;
+                        if (!Win32Interop.IsSafeLocalOrShellPath(item.TargetPath)) continue;
+
+                        if (Win32Interop.IsShellClsidPath(item.TargetPath))
+                        {
+                            if (!seenTargets.Add(item.TargetPath)) continue;
+                            string clsid = Win32Interop.ExtractClsidFromShellPath(item.TargetPath);
+                            if (!string.IsNullOrEmpty(item.OriginalDesktopPath) || Win32Interop.IsSystemDesktopIconVisible(clsid))
+                            {
+                                item.OriginalDesktopPath = item.TargetPath;
+                                Win32Interop.SetSystemDesktopIconVisible(clsid, false);
+                            }
+                            rebuilt.Add(item);
+                        }
+                        else if (File.Exists(item.TargetPath) || Directory.Exists(item.TargetPath))
+                        {
+                            if (IsPathOnWindowsDesktop(item.TargetPath))
+                            {
+                                string errMsg;
+                                string stored = MoveFromDesktopToStorage(item.TargetPath, out errMsg);
+                                if (!string.Equals(stored, item.TargetPath, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    item.OriginalDesktopPath = item.TargetPath;
+                                    item.TargetPath = stored;
+                                    result.ReCollectedFromDesktopCount++;
+                                }
+                            }
+                            if (!seenTargets.Add(item.TargetPath)) continue;
+                            rebuilt.Add(item);
+                        }
+                        else if (IsPathInDesktopStorage(item.TargetPath) || IsPathOnWindowsDesktop(item.TargetPath))
+                        {
+                            GroupItemModel liveMatch;
+                            string lookupOrig = !string.IsNullOrWhiteSpace(item.OriginalDesktopPath)
+                                ? item.OriginalDesktopPath
+                                : (IsPathOnWindowsDesktop(item.TargetPath) ? item.TargetPath : null);
+                            if (!string.IsNullOrWhiteSpace(lookupOrig) &&
+                                currentManagedByOrigPath.TryGetValue(lookupOrig, out liveMatch) &&
+                                (File.Exists(liveMatch.TargetPath) || Directory.Exists(liveMatch.TargetPath)))
+                            {
+                                item.TargetPath = liveMatch.TargetPath;
+                                item.OriginalDesktopPath = lookupOrig;
+                                if (seenTargets.Add(item.TargetPath))
+                                {
+                                    rebuilt.Add(item);
+                                }
+                            }
+                            else
+                            {
+                                string fileName = Win32Interop.SafeGetFileName(item.TargetPath);
+                                string desktopCandidate = (!string.IsNullOrWhiteSpace(item.OriginalDesktopPath) && IsPathOnWindowsDesktop(item.OriginalDesktopPath))
+                                    ? item.OriginalDesktopPath
+                                    : (!string.IsNullOrWhiteSpace(desktopDir) && !string.IsNullOrWhiteSpace(fileName)
+                                        ? Path.Combine(desktopDir, fileName)
+                                        : null);
+
+                                if (!string.IsNullOrWhiteSpace(desktopCandidate) &&
+                                    Win32Interop.IsSafeLocalOrShellPath(desktopCandidate) &&
+                                    (File.Exists(desktopCandidate) || Directory.Exists(desktopCandidate)))
+                                {
+                                    string errMsg;
+                                    string stored = MoveFromDesktopToStorage(desktopCandidate, out errMsg);
+                                    bool moved = !string.Equals(stored, desktopCandidate, StringComparison.OrdinalIgnoreCase);
+                                    item.OriginalDesktopPath = moved ? desktopCandidate : null;
+                                    item.TargetPath = stored;
+                                    if (moved) result.ReCollectedFromDesktopCount++;
+                                    if (seenTargets.Add(item.TargetPath))
+                                    {
+                                        rebuilt.Add(item);
+                                    }
+                                }
+                                else
+                                {
+                                    result.SkippedMissingCount++;
+                                }
+                            }
+                        }
+                        else
+                        {
+                            result.SkippedMissingCount++;
+                        }
+                    }
+                }
+                sg.Items = rebuilt;
+                result.ItemCount += rebuilt.Count;
+            }
+
+            if (unRestoredLockedItems.Count > 0)
+            {
+                restored.Add(new GroupModel
+                {
+                    Title = Loc.T("settings.snap_locked_recovery_group"),
+                    Kind = GroupKind.Virtual,
+                    Left = 80,
+                    Top = 80,
+                    Width = 320,
+                    Height = 240,
+                    ExpandedHeight = 240,
+                    Items = unRestoredLockedItems
+                });
+                result.GroupCount++;
+                result.ItemCount += unRestoredLockedItems.Count;
+            }
+
+            return restored;
         }
 
         public static bool IsAutoStartEnabled()
@@ -742,9 +1158,9 @@ namespace DeskCategory
             string subBucket = null;
             try
             {
-                // Do not traverse reparse points on Desktop (covers OneDrive cloud files & directory junctions)
                 if ((File.GetAttributes(trimmed) & FileAttributes.ReparsePoint) != 0)
                 {
+                    errorMsg = Loc.Tf("cfg.reparse_not_moved", fileName);
                     return desktopPath;
                 }
 
@@ -764,6 +1180,7 @@ namespace DeskCategory
                 {
                     MoveFileSafe(trimmed, destPath);
                 }
+                Win32Interop.NotifyShellPathChanged(trimmed, isDir, false);
                 return destPath;
             }
             catch (UnauthorizedAccessException)
@@ -819,6 +1236,7 @@ namespace DeskCategory
                     MoveFileSafe(trimmed, destPath);
                 }
                 CleanupEmptyBucketDir(containerDir);
+                Win32Interop.NotifyShellPathChanged(destPath, isDir, true);
                 restoredPath = destPath;
                 return true;
             }

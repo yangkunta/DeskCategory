@@ -13,6 +13,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build-release:
@@ -41,9 +43,51 @@ jobs:
           Set-Content -Path Version.txt -Value $ver -NoNewline -Encoding UTF8
           "APP_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append
 
+      - name: Detect SignPath code signing configuration
+        shell: pwsh
+        env:
+          SIGNPATH_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORG: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+        run: |
+          $enabled = (-not [string]::IsNullOrWhiteSpace($env:SIGNPATH_TOKEN)) -and (-not [string]::IsNullOrWhiteSpace($env:SIGNPATH_ORG))
+          "SIGNPATH_ENABLED=$($enabled.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_ENV -Append
+          if ($enabled) {
+            Write-Host "SignPath Foundation Authenticode signing is ENABLED."
+          } else {
+            Write-Host "SignPath Foundation secrets/vars not set; publishing with SHA256SUMS + GitHub Build Provenance Attestation."
+          }
+
       - name: Build DeskCategory.exe
         shell: cmd
         run: Build.bat
+
+      - name: Upload unsigned DeskCategory.exe for SignPath
+        id: upload-unsigned-exe
+        if: env.SIGNPATH_ENABLED == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-exe
+          path: DeskCategory.exe
+
+      - name: Sign DeskCategory.exe via SignPath Foundation
+        if: env.SIGNPATH_ENABLED == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'deskcategory' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: 'pe-executable'
+          github-artifact-id: ${{ steps.upload-unsigned-exe.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/signed-exe
+
+      - name: Stage signed DeskCategory.exe
+        if: env.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          Copy-Item dist/signed-exe/DeskCategory.exe DeskCategory.exe -Force
+          Remove-Item dist/signed-exe -Recurse -Force
 
       - name: Install WiX Toolset v5
         shell: pwsh
@@ -71,12 +115,56 @@ jobs:
           Compress-Archive -Path "$stageDir\*" -DestinationPath $zipOut -Force
           Remove-Item $stageDir -Recurse -Force
 
-          $files = Get-Item $msiOut, $zipOut
+      - name: Upload unsigned MSI for SignPath
+        id: upload-unsigned-msi
+        if: env.SIGNPATH_ENABLED == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-msi
+          path: dist/DeskCategory-*.msi
+
+      - name: Sign MSI installer via SignPath Foundation
+        if: env.SIGNPATH_ENABLED == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'deskcategory' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: 'msi-installer'
+          github-artifact-id: ${{ steps.upload-unsigned-msi.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/signed-msi
+
+      - name: Stage signed MSI installer
+        if: env.SIGNPATH_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          $ver = $env:APP_VERSION
+          $signed = Get-ChildItem dist/signed-msi -Filter '*.msi' | Select-Object -First 1
+          if (-not $signed) { throw 'Signed MSI not found in dist/signed-msi' }
+          Move-Item $signed.FullName "dist\DeskCategory-$ver-x64.msi" -Force
+          Remove-Item dist/signed-msi -Recurse -Force
+
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $ver = $env:APP_VERSION
+          $files = Get-Item "dist\DeskCategory-$ver-x64.msi", "dist\DeskCategory-$ver-x64-portable.zip"
           $lines = foreach ($f in $files) {
             $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $($f.Name)"
           }
           [System.IO.File]::WriteAllLines((Resolve-Path dist).Path + "\SHA256SUMS.txt", $lines, (New-Object System.Text.UTF8Encoding($false)))
+
+      - name: Attest build provenance
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/DeskCategory-*.msi
+            dist/DeskCategory-*-portable.zip
+            dist/SHA256SUMS.txt
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')

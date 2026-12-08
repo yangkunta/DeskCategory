@@ -790,8 +790,29 @@ namespace DeskCategory
             }
         }
 
+        public void SyncModelFromWindow()
+        {
+            if (isClosed || isPreviewMode || isHoverExpanded) return;
+            if (double.IsNaN(Left) || double.IsNaN(Top) || double.IsNaN(Width) || double.IsNaN(Height)) return;
+            if (double.IsInfinity(Left) || double.IsInfinity(Top) || double.IsInfinity(Width) || double.IsInfinity(Height)) return;
+
+            model.Left = Left;
+            model.Top = Top;
+            model.Width = Math.Max(200, Width);
+            if (!model.IsRolledUp)
+            {
+                model.Height = Math.Max(140, Height);
+                model.ExpandedHeight = model.Height;
+            }
+        }
+
         public void SyncBoundsFromModel()
         {
+            if (isClosed) return;
+            if (hoverCollapseTimer != null) hoverCollapseTimer.Stop();
+            if (boundsSaveDebounce != null) boundsSaveDebounce.Stop();
+            isHoverExpanded = false;
+
             isApplyingProgrammaticBounds = true;
             try
             {
@@ -807,10 +828,18 @@ namespace DeskCategory
                 {
                     Height = Math.Max(140, model.ExpandedHeight > 0 ? model.ExpandedHeight : model.Height);
                 }
+                UpdateLayout();
             }
             finally
             {
                 isApplyingProgrammaticBounds = false;
+            }
+
+            UpdateHeaderTexts();
+            if (IsLoaded && !isPreviewMode)
+            {
+                IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                Win32Interop.SetBlurBehind(hwnd, config.EnableBlur);
             }
         }
 
@@ -1301,6 +1330,16 @@ namespace DeskCategory
 
                 if (isClosed) return;
 
+                if (isStoredDesktopItem)
+                {
+                    string userDesk = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                    string fileName = Win32Interop.SafeGetFileName(item.TargetPath);
+                    if (!string.IsNullOrEmpty(fileName))
+                    {
+                        ConfigManager.SuppressDesktopWatcherPath(Path.Combine(userDesk, fileName), 10);
+                    }
+                }
+
                 if (!dragCancelled && (host == null || !host.WasInternalDropHandled()))
                 {
                     Win32Interop.POINT dropPt;
@@ -1308,13 +1347,17 @@ namespace DeskCategory
                     bool overAnyGroup = host != null && host.IsScreenPointOverAnyGroup(dropPt);
                     if (!overAnyGroup)
                     {
-                        bool droppedOnDesktopSurface = Win32Interop.IsPointOnBlankDesktop(dropPt);
+                        bool droppedOnDesktopSurface = Win32Interop.IsPointOnDesktopArea(dropPt);
                         if (model.Kind == GroupKind.Virtual && (resultEffect != DragDropEffects.None || droppedOnDesktopSurface))
                         {
                             if (isSystemShellItem)
                             {
                                 string clsid = Win32Interop.ExtractClsidFromShellPath(item.TargetPath);
-                                Win32Interop.SetSystemDesktopIconVisible(clsid, true);
+                                bool wasFromDesktop = !string.IsNullOrEmpty(item.OriginalDesktopPath);
+                                if (wasFromDesktop && (host == null || !host.IsSystemClsidReferencedElsewhere(clsid, model)))
+                                {
+                                    Win32Interop.SetSystemDesktopIconVisible(clsid, true);
+                                }
                                 model.Items.Remove(item);
                                 RefreshItems();
                                 if (host != null) host.SaveConfig();
@@ -1322,19 +1365,35 @@ namespace DeskCategory
                             else if (isStoredDesktopItem)
                             {
                                 bool removeAllowed = false;
-                                if (File.Exists(item.TargetPath) || Directory.Exists(item.TargetPath))
+                                if (resultEffect == DragDropEffects.Move)
                                 {
-                                    string restored;
-                                    removeAllowed = ConfigManager.RestoreFromStorageToDesktop(item.TargetPath, item.OriginalDesktopPath, out restored);
-                                    if (!removeAllowed && host != null)
+                                    for (int wait = 0; wait < 16; wait++)
                                     {
-                                        host.NotifyInfo(Loc.Tf("cfg.restore_failed", item.DisplayName ?? item.TargetPath));
+                                        if (!File.Exists(item.TargetPath) && !Directory.Exists(item.TargetPath)) break;
+                                        System.Threading.Thread.Sleep(25);
+                                    }
+                                    if (!File.Exists(item.TargetPath) && !Directory.Exists(item.TargetPath))
+                                    {
+                                        ConfigManager.CleanupEmptyStorageBucketForFile(item.TargetPath);
+                                        removeAllowed = true;
                                     }
                                 }
-                                else
+                                else if (resultEffect == DragDropEffects.None && droppedOnDesktopSurface)
                                 {
-                                    ConfigManager.CleanupEmptyStorageBucketForFile(item.TargetPath);
-                                    removeAllowed = true;
+                                    if (File.Exists(item.TargetPath) || Directory.Exists(item.TargetPath))
+                                    {
+                                        string restored;
+                                        removeAllowed = ConfigManager.RestoreFromStorageToDesktop(item.TargetPath, item.OriginalDesktopPath, out restored);
+                                        if (!removeAllowed && host != null)
+                                        {
+                                            host.NotifyInfo(Loc.Tf("cfg.restore_failed", item.DisplayName ?? item.TargetPath));
+                                        }
+                                    }
+                                    else
+                                    {
+                                        ConfigManager.CleanupEmptyStorageBucketForFile(item.TargetPath);
+                                        removeAllowed = true;
+                                    }
                                 }
 
                                 if (removeAllowed)
@@ -2030,6 +2089,7 @@ namespace DeskCategory
             {
                 int? nextIdx = insertIndex;
                 bool insertedAnyPositional = false;
+                var deferredUnmovable = new List<KeyValuePair<string, string>>();
                 foreach (string p in paths)
                 {
                     if (!Win32Interop.IsSafeLocalOrShellPath(p))
@@ -2042,19 +2102,28 @@ namespace DeskCategory
                     if (Win32Interop.IsShellClsidPath(p))
                     {
                         string clsid = Win32Interop.ExtractClsidFromShellPath(p);
-                        added = InsertVirtualPathIfMissing(p, Win32Interop.GetShellClsidDisplayName(p), p, nextIdx);
-                        Win32Interop.SetSystemDesktopIconVisible(clsid, false);
+                        bool wasVisible = Win32Interop.IsSystemDesktopIconVisible(clsid);
+                        added = InsertVirtualPathIfMissing(p, Win32Interop.GetShellClsidDisplayName(p), wasVisible ? p : null, nextIdx);
+                        if (wasVisible) Win32Interop.SetSystemDesktopIconVisible(clsid, false);
                     }
                     else if (ConfigManager.IsPathOnWindowsDesktop(p))
                     {
                         string errMsg;
                         string finalPath = ConfigManager.MoveFromDesktopToStorage(p, out errMsg);
-                        string origPath = string.Equals(finalPath, p, StringComparison.OrdinalIgnoreCase) ? null : p;
-                        added = InsertVirtualPathIfMissing(finalPath, Win32Interop.GetCleanDisplayName(p), origPath, nextIdx);
-                        if (!string.IsNullOrEmpty(errMsg) && host != null)
+                        bool moved = !string.Equals(finalPath, p, StringComparison.OrdinalIgnoreCase);
+                        if (!moved)
                         {
-                            host.NotifyInfo(errMsg);
+                            if (!string.IsNullOrEmpty(errMsg))
+                            {
+                                deferredUnmovable.Add(new KeyValuePair<string, string>(p, errMsg));
+                                continue;
+                            }
+                            if (!File.Exists(finalPath) && !Directory.Exists(finalPath))
+                            {
+                                continue;
+                            }
                         }
+                        added = InsertVirtualPathIfMissing(finalPath, Win32Interop.GetCleanDisplayName(p), moved ? p : null, nextIdx);
                     }
                     else
                     {
@@ -2073,6 +2142,34 @@ namespace DeskCategory
                 }
                 RefreshItems();
                 if (host != null) host.SaveConfig();
+
+                if (deferredUnmovable.Count > 0)
+                {
+                    Dispatcher.BeginInvoke((Action)(() =>
+                    {
+                        if (isClosed) return;
+                        bool anyLinked = false;
+                        foreach (KeyValuePair<string, string> entry in deferredUnmovable)
+                        {
+                            if (MessageBox.Show(
+                                Loc.Tf("cfg.unmovable_desktop_confirm", entry.Value),
+                                Loc.T("app.name"),
+                                MessageBoxButton.YesNo,
+                                MessageBoxImage.Question) == MessageBoxResult.Yes)
+                            {
+                                if (InsertVirtualPathIfMissing(entry.Key, Win32Interop.GetCleanDisplayName(entry.Key), null, null))
+                                {
+                                    anyLinked = true;
+                                }
+                            }
+                        }
+                        if (anyLinked && !isClosed)
+                        {
+                            RefreshItems();
+                            if (host != null) host.SaveConfig();
+                        }
+                    }));
+                }
             }
             else if (model.Kind == GroupKind.LinkedFolder)
             {
@@ -2221,8 +2318,9 @@ namespace DeskCategory
                     var sub = new MenuItem { Header = label };
                     sub.Click += (s, e) =>
                     {
-                        AddVirtualPathIfMissing(capturedSys.ShellPath, liveName, capturedSys.ShellPath);
-                        Win32Interop.SetSystemDesktopIconVisible(capturedSys.Clsid, false);
+                        bool wasVisible = Win32Interop.IsSystemDesktopIconVisible(capturedSys.Clsid);
+                        AddVirtualPathIfMissing(capturedSys.ShellPath, liveName, wasVisible ? capturedSys.ShellPath : null);
+                        if (wasVisible) Win32Interop.SetSystemDesktopIconVisible(capturedSys.Clsid, false);
                         RefreshItems();
                         if (host != null) host.SaveConfig();
                     };
@@ -2352,10 +2450,18 @@ namespace DeskCategory
                 menu.Items.Add(miRenameSys);
 
                 menu.Items.Add(new Separator());
-                var miRestoreSys = new MenuItem { Header = Loc.T("imenu.remove_restore"), IsEnabled = !config.LockLayout };
+                bool wasFromDesktop = !string.IsNullOrEmpty(item.OriginalDesktopPath);
+                var miRestoreSys = new MenuItem
+                {
+                    Header = wasFromDesktop ? Loc.T("imenu.remove_restore") : Loc.T("imenu.remove_keep"),
+                    IsEnabled = !config.LockLayout
+                };
                 miRestoreSys.Click += (s, e) =>
                 {
-                    Win32Interop.SetSystemDesktopIconVisible(clsid, true);
+                    if (wasFromDesktop && (host == null || !host.IsSystemClsidReferencedElsewhere(clsid, model)))
+                    {
+                        Win32Interop.SetSystemDesktopIconVisible(clsid, true);
+                    }
                     model.Items.Remove(item);
                     RefreshItems();
                     if (host != null) host.SaveConfig();
@@ -2617,6 +2723,7 @@ namespace DeskCategory
         void MarkInternalDropHandled();
         bool WasInternalDropHandled();
         bool IsScreenPointOverAnyGroup(Win32Interop.POINT screenPtPx);
+        bool IsSystemClsidReferencedElsewhere(string clsid, GroupModel excludingGroup);
         string RegisterInternalDragPayload(string sourceGroupId, string itemId, string targetPath);
         InternalDragPayload ConsumeInternalDragPayload(string token);
     }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -55,6 +56,39 @@ namespace DeskCategory
                 FontWeight = FontWeights.SemiBold,
                 Cursor = Cursors.Hand
             };
+        }
+
+        public const string SponsorUrl = "https://line2any.bobaboba.me";
+
+        public static void OpenSponsorPage()
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = SponsorUrl,
+                    UseShellExecute = true
+                });
+            }
+            catch { }
+        }
+
+        public static Button CreateSponsorButton()
+        {
+            var btn = new Button
+            {
+                Content = "🧋 " + Loc.T("sponsor.btn"),
+                Height = 32,
+                Padding = new Thickness(12, 6, 12, 6),
+                Background = new SolidColorBrush(Color.FromRgb(160, 173, 166)),
+                Foreground = new SolidColorBrush(Color.FromRgb(248, 224, 190)),
+                BorderThickness = new Thickness(0),
+                FontWeight = FontWeights.SemiBold,
+                ToolTip = SponsorUrl,
+                Cursor = Cursors.Hand
+            };
+            btn.Click += (s, e) => OpenSponsorPage();
+            return btn;
         }
 
         public static Button CreateSecondaryButton(string text, AppThemeMode theme)
@@ -859,14 +893,18 @@ namespace DeskCategory
             };
             actionRow.Children.Add(btnCheckUpdates);
 
-            actionRow.Children.Add(new TextBlock
+            var btnSponsor = DialogThemeHelper.CreateSponsorButton();
+            btnSponsor.Margin = new Thickness(0, 0, 12, 0);
+            actionRow.Children.Add(btnSponsor);
+
+            p.Children.Add(actionRow);
+            p.Children.Add(new TextBlock
             {
                 Text = Loc.Tf("settings.version_fmt", BuildInfo.Version, BuildInfo.ReleaseDate),
-                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 8, 0, 0),
                 Opacity = 0.78,
                 TextWrapping = TextWrapping.Wrap
             });
-            p.Children.Add(actionRow);
 
             tab.Content = p;
             return tab;
@@ -1130,20 +1168,27 @@ namespace DeskCategory
             btnRestoreSnap.Margin = new Thickness(0, 0, 8, 0);
             btnRestoreSnap.Click += (s, e) =>
             {
-                int idx = lstSnapshots.SelectedIndex;
-                if (idx >= 0 && idx < config.Snapshots.Count && onRestoreSnapshot != null)
+                var li = lstSnapshots.SelectedItem as ListBoxItem;
+                var snap = li != null ? li.Tag as LayoutSnapshot : null;
+                if (snap == null)
                 {
-                    onRestoreSnapshot(config.Snapshots[idx]);
+                    MessageBox.Show(Loc.T("settings.snap_select_first"), Loc.T("app.name"), MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+                if (onRestoreSnapshot != null)
+                {
+                    onRestoreSnapshot(snap);
                 }
             };
 
             var btnDelSnap = DialogThemeHelper.CreateSecondaryButton(Loc.T("settings.snap_del_btn"), AppThemeMode.Light);
             btnDelSnap.Click += (s, e) =>
             {
-                int idx = lstSnapshots.SelectedIndex;
-                if (idx >= 0 && idx < config.Snapshots.Count && onDeleteSnapshot != null)
+                var li = lstSnapshots.SelectedItem as ListBoxItem;
+                var snap = li != null ? li.Tag as LayoutSnapshot : null;
+                if (snap != null && onDeleteSnapshot != null)
                 {
-                    onDeleteSnapshot(config.Snapshots[idx]);
+                    onDeleteSnapshot(snap);
                     RefreshSnapshotsList();
                 }
             };
@@ -1212,8 +1257,31 @@ namespace DeskCategory
             foreach (LayoutSnapshot s in config.Snapshots)
             {
                 if (s == null) continue;
-                lstSnapshots.Items.Add(Loc.Tf("settings.snap_item_fmt",
-                    s.Name, s.CreatedAt, s.Rects != null ? s.Rects.Count : 0, s.DisplaySignature));
+                string label;
+                if (s.Groups != null && s.Groups.Count > 0)
+                {
+                    int totalItems = 0;
+                    foreach (GroupModel g in s.Groups)
+                    {
+                        if (g != null && g.Items != null) totalItems += g.Items.Count;
+                    }
+                    label = Loc.Tf("settings.snap_item_full_fmt",
+                        s.Name, s.CreatedAt, s.Groups.Count, totalItems, s.DisplaySignature);
+                }
+                else
+                {
+                    label = Loc.Tf("settings.snap_item_fmt",
+                        s.Name, s.CreatedAt, s.Rects != null ? s.Rects.Count : 0, s.DisplaySignature);
+                }
+                lstSnapshots.Items.Add(new ListBoxItem
+                {
+                    Content = label,
+                    Tag = s
+                });
+            }
+            if (lstSnapshots.Items.Count > 0 && lstSnapshots.SelectedIndex < 0)
+            {
+                lstSnapshots.SelectedIndex = 0;
             }
         }
 
@@ -1847,6 +1915,109 @@ namespace DeskCategory
                 }
                 cts.Dispose();
             }
+        }
+    }
+
+    public enum SnapshotImportMode
+    {
+        Cancel = 0,
+        Overwrite = 1,
+        Append = 2
+    }
+
+    public class SnapshotImportModeDialog : Window
+    {
+        private readonly RadioButton rbOverwrite;
+        private readonly RadioButton rbAppend;
+        private readonly Button btnConfirm;
+        private SnapshotImportMode selectedMode = SnapshotImportMode.Cancel;
+
+        public SnapshotImportModeDialog(int snapshotCount)
+        {
+            Title = Loc.T("import_snap.title");
+            Width = 460;
+            SizeToContent = SizeToContent.Height;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            ResizeMode = ResizeMode.NoResize;
+            DialogThemeHelper.ApplyDialogTheme(this, AppThemeMode.Light);
+
+            var panel = new StackPanel { Margin = new Thickness(18) };
+            panel.Children.Add(new TextBlock
+            {
+                Text = Loc.Tf("import_snap.prompt", snapshotCount),
+                TextWrapping = TextWrapping.Wrap,
+                LineHeight = 20,
+                Margin = new Thickness(0, 0, 0, 14),
+                Foreground = Foreground
+            });
+
+            rbOverwrite = new RadioButton
+            {
+                Content = Loc.T("import_snap.overwrite"),
+                GroupName = "SnapImportMode",
+                Margin = new Thickness(4, 0, 0, 8),
+                Foreground = Foreground
+            };
+            rbAppend = new RadioButton
+            {
+                Content = Loc.T("import_snap.append"),
+                GroupName = "SnapImportMode",
+                Margin = new Thickness(4, 0, 0, 16),
+                Foreground = Foreground
+            };
+
+            btnConfirm = DialogThemeHelper.CreatePrimaryButton(Loc.T("import_snap.confirm_btn"));
+            btnConfirm.IsEnabled = false;
+            btnConfirm.IsDefault = true;
+            btnConfirm.Margin = new Thickness(0, 0, 8, 0);
+            btnConfirm.Click += (s, e) =>
+            {
+                if (rbOverwrite.IsChecked == true) selectedMode = SnapshotImportMode.Overwrite;
+                else if (rbAppend.IsChecked == true) selectedMode = SnapshotImportMode.Append;
+                else return;
+                DialogResult = true;
+                Close();
+            };
+
+            RoutedEventHandler onRadioChecked = (s, e) =>
+            {
+                btnConfirm.IsEnabled = (rbOverwrite.IsChecked == true || rbAppend.IsChecked == true);
+            };
+            rbOverwrite.Checked += onRadioChecked;
+            rbAppend.Checked += onRadioChecked;
+
+            panel.Children.Add(rbOverwrite);
+            panel.Children.Add(rbAppend);
+
+            var btnRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            var btnCancel = DialogThemeHelper.CreateSecondaryButton(Loc.T("import_snap.cancel_btn"), AppThemeMode.Light);
+            btnCancel.IsCancel = true;
+            btnCancel.Click += (s, e) =>
+            {
+                selectedMode = SnapshotImportMode.Cancel;
+                DialogResult = false;
+                Close();
+            };
+
+            btnRow.Children.Add(btnConfirm);
+            btnRow.Children.Add(btnCancel);
+            panel.Children.Add(btnRow);
+            Content = panel;
+        }
+
+        public static SnapshotImportMode Show(int snapshotCount, Window owner)
+        {
+            var dlg = new SnapshotImportModeDialog(snapshotCount);
+            if (owner != null)
+            {
+                dlg.Owner = owner;
+                dlg.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            }
+            return dlg.ShowDialog() == true ? dlg.selectedMode : SnapshotImportMode.Cancel;
         }
     }
 }

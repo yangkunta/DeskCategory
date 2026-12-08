@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Windows;
 using System.Windows.Interop;
@@ -17,6 +18,13 @@ using Microsoft.Win32;
 
 namespace DeskCategory
 {
+    public enum AuthenticodeStatus
+    {
+        Valid = 0,
+        Unsigned = 1,
+        InvalidOrUntrusted = 2
+    }
+
     public static class Win32Interop
     {
         public const int GWL_EXSTYLE = -20;
@@ -335,6 +343,10 @@ namespace DeskCategory
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         private static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
 
+        [DllImport("shell32.dll", EntryPoint = "SHChangeNotify", CharSet = CharSet.Unicode)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        private static extern void SHChangeNotifyPath(int wEventId, uint uFlags, string dwItem1, string dwItem2);
+
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         public static extern int SHEmptyRecycleBin(IntPtr hwnd, string pszRootPath, uint dwFlags);
@@ -617,6 +629,38 @@ namespace DeskCategory
             }
             catch { }
             return false;
+        }
+
+        public static bool IsPointOnDesktopArea(POINT pt)
+        {
+            return IsPointOnBlankDesktop(pt);
+        }
+
+        public static void NotifyShellPathChanged(string fullPath, bool isDir, bool isCreated)
+        {
+            if (string.IsNullOrWhiteSpace(fullPath)) return;
+            try
+            {
+                const int SHCNE_CREATE = 0x00000002;
+                const int SHCNE_DELETE = 0x00000004;
+                const int SHCNE_MKDIR = 0x00000008;
+                const int SHCNE_RMDIR = 0x00000010;
+                const int SHCNE_UPDATEDIR = 0x00001000;
+                const uint SHCNF_PATHW = 0x0005;
+                const uint SHCNF_FLUSHNOWAIT = 0x3000;
+
+                int evt = isDir
+                    ? (isCreated ? SHCNE_MKDIR : SHCNE_RMDIR)
+                    : (isCreated ? SHCNE_CREATE : SHCNE_DELETE);
+                SHChangeNotifyPath(evt, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, fullPath, null);
+
+                string parent = Path.GetDirectoryName(fullPath);
+                if (!string.IsNullOrEmpty(parent))
+                {
+                    SHChangeNotifyPath(SHCNE_UPDATEDIR, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, parent, null);
+                }
+            }
+            catch { }
         }
 
         public static bool IsPointOnDesktopIcon(POINT screenPt)
@@ -1188,6 +1232,11 @@ namespace DeskCategory
                     IntPtr res;
                     SendMessageTimeout(defView, WM_COMMAND, new IntPtr(0x7103), IntPtr.Zero, SMTO_ABORTIFHUNG, 200, out res);
                 }
+                string deskDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                if (!string.IsNullOrEmpty(deskDir))
+                {
+                    SHChangeNotifyPath(0x00001000, 0x3005, deskDir, null);
+                }
                 SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero);
             }
             catch { }
@@ -1715,7 +1764,7 @@ namespace DeskCategory
             return null;
         }
 
-        private static string GetCurrentExecutablePath()
+        public static string GetCurrentExecutablePath()
         {
             try
             {
@@ -1855,6 +1904,17 @@ namespace DeskCategory
             return isZhTrad ? "桌面分類" : "DeskCategory";
         }
 
+        public static string GetLocalizedShortcutNameForAppLanguage(string appLanguageCode)
+        {
+            if (string.IsNullOrWhiteSpace(appLanguageCode))
+            {
+                return GetLocalizedShortcutName();
+            }
+            return appLanguageCode.Trim().StartsWith("en", StringComparison.OrdinalIgnoreCase)
+                ? "DeskCategory"
+                : "桌面分類";
+        }
+
         public static bool CreateDesktopShortcut(out string shortcutPath, out string errorMsg)
         {
             shortcutPath = string.Empty;
@@ -1871,7 +1931,7 @@ namespace DeskCategory
             try
             {
                 string desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-                string shortcutBaseName = GetLocalizedShortcutName();
+                string shortcutBaseName = GetLocalizedShortcutNameForAppLanguage(Loc.CurrentLanguage);
                 shortcutPath = Path.Combine(desktopDir, shortcutBaseName + ".lnk");
 
                 Type shellType = Type.GetTypeFromProgID("WScript.Shell");
@@ -1905,6 +1965,142 @@ namespace DeskCategory
                 {
                     try { Marshal.ReleaseComObject(shell); } catch { }
                 }
+            }
+        }
+
+        private const uint WTD_UI_NONE = 2;
+        private const uint WTD_REVOKE_NONE = 0;
+        private const uint WTD_CHOICE_FILE = 1;
+        private const uint WTD_STATEACTION_VERIFY = 1;
+        private const uint WTD_STATEACTION_CLOSE = 2;
+        private const int TRUST_E_NOSIGNATURE = unchecked((int)0x800B0100);
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct WINTRUST_FILE_INFO
+        {
+            public uint cbStruct;
+            [MarshalAs(UnmanagedType.LPWStr)]
+            public string pcwszFilePath;
+            public IntPtr hFile;
+            public IntPtr pgKnownSubject;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct WINTRUST_DATA
+        {
+            public uint cbStruct;
+            public IntPtr pPolicyCallbackData;
+            public IntPtr pSIPClientData;
+            public uint dwUIChoice;
+            public uint fdwRevocationChecks;
+            public uint dwUnionChoice;
+            public IntPtr pFile;
+            public uint dwStateAction;
+            public IntPtr hWVTStateData;
+            [MarshalAs(UnmanagedType.LPWStr)]
+            public string pwszURLReference;
+            public uint dwProvFlags;
+            public uint dwUIContext;
+            public IntPtr pSignatureSettings;
+        }
+
+        [DllImport("wintrust.dll", ExactSpelling = true, SetLastError = false, CharSet = CharSet.Unicode)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        private static extern int WinVerifyTrust(IntPtr hwnd, [MarshalAs(UnmanagedType.LPStruct)] Guid pgActionID, IntPtr pWVTData);
+
+        public static AuthenticodeStatus VerifyAuthenticodeSignature(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            {
+                return AuthenticodeStatus.InvalidOrUntrusted;
+            }
+
+            Guid actionGuid = new Guid("{00AAC56B-CD44-11d0-8CC2-00C04FC295EE}");
+            IntPtr fileInfoPtr = IntPtr.Zero;
+            IntPtr wintrustPtr = IntPtr.Zero;
+            bool needsClose = false;
+
+            try
+            {
+                var fileInfo = new WINTRUST_FILE_INFO
+                {
+                    cbStruct = (uint)Marshal.SizeOf(typeof(WINTRUST_FILE_INFO)),
+                    pcwszFilePath = Path.GetFullPath(filePath),
+                    hFile = IntPtr.Zero,
+                    pgKnownSubject = IntPtr.Zero
+                };
+                fileInfoPtr = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(WINTRUST_FILE_INFO)));
+                Marshal.StructureToPtr(fileInfo, fileInfoPtr, false);
+
+                var wintrustData = new WINTRUST_DATA
+                {
+                    cbStruct = (uint)Marshal.SizeOf(typeof(WINTRUST_DATA)),
+                    dwUIChoice = WTD_UI_NONE,
+                    fdwRevocationChecks = WTD_REVOKE_NONE,
+                    dwUnionChoice = WTD_CHOICE_FILE,
+                    pFile = fileInfoPtr,
+                    dwStateAction = WTD_STATEACTION_VERIFY,
+                    hWVTStateData = IntPtr.Zero,
+                    dwProvFlags = 0,
+                    dwUIContext = 0
+                };
+                wintrustPtr = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(WINTRUST_DATA)));
+                Marshal.StructureToPtr(wintrustData, wintrustPtr, false);
+
+                int hr = WinVerifyTrust(IntPtr.Zero, actionGuid, wintrustPtr);
+                needsClose = true;
+
+                if (hr == 0) return AuthenticodeStatus.Valid;
+                if (hr == TRUST_E_NOSIGNATURE) return AuthenticodeStatus.Unsigned;
+                return AuthenticodeStatus.InvalidOrUntrusted;
+            }
+            catch
+            {
+                return AuthenticodeStatus.InvalidOrUntrusted;
+            }
+            finally
+            {
+                if (needsClose && wintrustPtr != IntPtr.Zero)
+                {
+                    try
+                    {
+                        var closeData = (WINTRUST_DATA)Marshal.PtrToStructure(wintrustPtr, typeof(WINTRUST_DATA));
+                        closeData.dwStateAction = WTD_STATEACTION_CLOSE;
+                        Marshal.StructureToPtr(closeData, wintrustPtr, false);
+                        WinVerifyTrust(IntPtr.Zero, actionGuid, wintrustPtr);
+                    }
+                    catch { }
+                }
+                if (wintrustPtr != IntPtr.Zero)
+                {
+                    try { Marshal.DestroyStructure(wintrustPtr, typeof(WINTRUST_DATA)); } catch { }
+                    Marshal.FreeHGlobal(wintrustPtr);
+                }
+                if (fileInfoPtr != IntPtr.Zero)
+                {
+                    try { Marshal.DestroyStructure(fileInfoPtr, typeof(WINTRUST_FILE_INFO)); } catch { }
+                    Marshal.FreeHGlobal(fileInfoPtr);
+                }
+            }
+        }
+
+        public static string GetAuthenticodeSignerSubject(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return null;
+            try
+            {
+                using (X509Certificate rawCert = X509Certificate.CreateFromSignedFile(filePath))
+                {
+                    if (rawCert == null) return null;
+                    using (var cert = new X509Certificate2(rawCert))
+                    {
+                        return cert.Subject;
+                    }
+                }
+            }
+            catch
+            {
+                return null;
             }
         }
     }

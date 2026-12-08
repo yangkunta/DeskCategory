@@ -129,10 +129,12 @@ namespace DeskCategory
         public string CreatedAt { get; set; }
         public string DisplaySignature { get; set; }
         public List<GroupLayoutRect> Rects { get; set; }
+        public List<GroupModel> Groups { get; set; }
 
         public LayoutSnapshot()
         {
             Rects = new List<GroupLayoutRect>();
+            Groups = new List<GroupModel>();
         }
     }
 
