@@ -99,9 +99,9 @@
       heroSubtitle:
         "A lightweight, native .NET 4.8 WPF desktop organizer for Windows 10 / 11 (x64). Zero third-party dependencies, offline with zero telemetry (optional GitHub release check), instant zh-TW/EN switching, and fully reversible organization.",
       ctaMsi: "Download Installer (.msi)",
-      ctaMsiSub: "Recommended • Per-User, No Admin Needed",
+      ctaMsiSub: "Recommended • No Admin Needed",
       ctaZip: "Portable Archive (.zip)",
-      ctaZipSub: "Extract & Run • Zero Install Footprint",
+      ctaZipSub: "Extract & Run • Zero Install",
       sysReq: "Requires Windows 10 / 11 (x64) with built-in .NET Framework 4.8",
       allReleases: "All Releases & SHA256 Checksums",
       previewLabel: "Live UI Walkthrough (Click to enlarge)",
