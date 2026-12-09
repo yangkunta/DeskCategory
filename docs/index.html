@@ -81,54 +81,27 @@
           </p>
         </div>
 
-        <!-- Interactive Live UI Preview -->
+        <!-- Real Language-Aware Walkthrough GIF -->
         <div class="hero-visual">
-          <div class="desktop-stage" id="desktopStage" data-theme="midnight">
+          <div class="desktop-stage">
             <div class="stage-topbar">
-              <span class="stage-label" data-i18n="previewLabel">互動預覽：切換主題與捲起狀態</span>
-              <div class="theme-dots" role="group" aria-label="Theme Switcher">
-                <button class="theme-dot active" data-theme-btn="midnight" title="Midnight Blue" type="button"></button>
-                <button class="theme-dot" data-theme-btn="graphite" title="Graphite Dark" type="button"></button>
-                <button class="theme-dot" data-theme-btn="emerald" title="Emerald Slate" type="button"></button>
-                <button class="theme-dot" data-theme-btn="paper" title="Clean Light" type="button"></button>
-              </div>
+              <span class="stage-label" data-i18n="previewLabel">實機操作展示（點擊放大檢視）</span>
+              <span class="pill" data-i18n="gifDurationBadge">1280×720 HD</span>
             </div>
-
-            <div class="stage-canvas">
-              <div class="group-box" id="demoGroupWork">
-                <div class="group-header">
-                  <span class="group-title" data-i18n="demoBox1">工作文件</span>
-                  <button class="rollup-btn" id="toggleRollupBtn" type="button" data-i18n="demoRollup">雙擊捲起 / 展開</button>
-                </div>
-                <div class="group-body" id="demoGroupBody">
-                  <div class="desk-item"><span class="ico ico-doc"></span><span data-i18n="itemReport">Q4 企劃書.docx</span></div>
-                  <div class="desk-item"><span class="ico ico-xls"></span><span data-i18n="itemSheet">預算表.xlsx</span></div>
-                  <div class="desk-item"><span class="ico ico-pdf"></span><span data-i18n="itemSpec">架構規格.pdf</span></div>
-                  <div class="desk-item"><span class="ico ico-dir"></span><span data-i18n="itemAssets">設計素材</span></div>
-                </div>
-              </div>
-
-              <div class="group-box group-box-compact">
-                <div class="group-header">
-                  <span class="group-title" data-i18n="demoBox2">資料夾連結：Downloads</span>
-                  <span class="group-badge">LIVE</span>
-                </div>
-                <div class="group-body compact-list">
-                  <div class="list-row"><span>← ..</span><span class="muted" data-i18n="itemBack">返回上層</span></div>
-                  <div class="list-row"><span>📁 Installers</span><span class="muted">12 items</span></div>
-                  <div class="list-row"><span>🖼️ capture_01.png</span><span class="muted">842 KB</span></div>
-                </div>
-              </div>
-
-              <div class="search-pill">
-                <span class="kbd">Alt + Space</span>
-                <span class="search-text" data-i18n="demoSearch">全域快速搜尋所有分類框與資料夾…</span>
-              </div>
-            </div>
+            <img id="heroDemoGif"
+                 class="hero-demo-gif"
+                 src="assets/demo-zh-TW.gif"
+                 alt="DeskCategory 實機操作展示動圖"
+                 loading="eager" />
           </div>
         </div>
       </div>
     </section>
+
+    <div id="gifLightbox" class="gif-lightbox" hidden role="dialog" aria-modal="true" aria-label="Demo Preview">
+      <button id="lightboxClose" class="lightbox-close" type="button" aria-label="Close">×</button>
+      <img id="lightboxImg" src="assets/demo-zh-TW.gif" alt="DeskCategory Demo Enlarged" />
+    </div>
 
     <!-- Features Section -->
     <section id="features" class="section">

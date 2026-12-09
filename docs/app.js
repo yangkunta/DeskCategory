@@ -23,7 +23,8 @@
       ctaZipSub: "解壓即用・不寫入安裝紀錄",
       sysReq: "系統需求：Windows 10 / 11 (x64)（內建 .NET Framework 4.8）",
       allReleases: "查看所有版本與 SHA256 校驗碼",
-      previewLabel: "互動預覽：切換主題與捲起狀態",
+      previewLabel: "實機操作展示（點擊放大檢視）",
+      gifDurationBadge: "1280×720 HD",
       demoBox1: "工作文件",
       demoRollup: "雙擊捲起 / 展開",
       itemReport: "Q4 企劃書.docx",
@@ -103,7 +104,8 @@
       ctaZipSub: "Extract & Run • Zero Install Footprint",
       sysReq: "Requires Windows 10 / 11 (x64) with built-in .NET Framework 4.8",
       allReleases: "All Releases & SHA256 Checksums",
-      previewLabel: "Live Preview: Switch Themes & Roll-up",
+      previewLabel: "Live UI Walkthrough (Click to enlarge)",
+      gifDurationBadge: "1280×720 HD",
       demoBox1: "Work Docs",
       demoRollup: "Roll up / Expand",
       itemReport: "Q4_Plan.docx",
@@ -194,6 +196,22 @@
     if (toggleBtn) {
       toggleBtn.textContent = lang === "zh-TW" ? "English" : "繁體中文";
     }
+
+    const gifSrc = lang === "zh-TW" ? "assets/demo-zh-TW.gif" : "assets/demo-en-US.gif";
+    const gifAlt =
+      lang === "zh-TW"
+        ? "DeskCategory 繁體中文實機操作展示動圖"
+        : "DeskCategory English Live UI Walkthrough GIF";
+    const heroGif = document.getElementById("heroDemoGif");
+    const lightboxImg = document.getElementById("lightboxImg");
+    if (heroGif && heroGif.getAttribute("src") !== gifSrc) {
+      heroGif.setAttribute("src", gifSrc);
+      heroGif.setAttribute("alt", gifAlt);
+    }
+    if (lightboxImg && lightboxImg.getAttribute("src") !== gifSrc) {
+      lightboxImg.setAttribute("src", gifSrc);
+      lightboxImg.setAttribute("alt", gifAlt);
+    }
   }
 
   function initLanguageToggle() {
@@ -211,27 +229,28 @@
     });
   }
 
-  function initInteractiveDemo() {
-    const stage = document.getElementById("desktopStage");
-    const themeBtns = document.querySelectorAll("[data-theme-btn]");
-    themeBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const theme = btn.getAttribute("data-theme-btn");
-        if (stage && theme) {
-          stage.setAttribute("data-theme", theme);
-        }
-        themeBtns.forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-      });
-    });
+  function initDemoLightbox() {
+    const heroGif = document.getElementById("heroDemoGif");
+    const lightbox = document.getElementById("gifLightbox");
+    const closeBtn = document.getElementById("lightboxClose");
+    if (!heroGif || !lightbox) return;
 
-    const rollupBtn = document.getElementById("toggleRollupBtn");
-    const demoBody = document.getElementById("demoGroupBody");
-    if (rollupBtn && demoBody) {
-      rollupBtn.addEventListener("click", () => {
-        demoBody.classList.toggle("rolled-up");
-      });
+    const closeLightbox = () => {
+      lightbox.hidden = true;
+    };
+
+    heroGif.addEventListener("click", () => {
+      lightbox.hidden = false;
+    });
+    if (closeBtn) {
+      closeBtn.addEventListener("click", closeLightbox);
     }
+    lightbox.addEventListener("click", (e) => {
+      if (e.target === lightbox) closeLightbox();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !lightbox.hidden) closeLightbox();
+    });
   }
 
   async function hydrateLatestReleaseLinks() {
@@ -278,7 +297,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     initLanguageToggle();
-    initInteractiveDemo();
+    initDemoLightbox();
     hydrateLatestReleaseLinks();
   });
 })();

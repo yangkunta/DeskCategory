@@ -107,8 +107,8 @@ a {
 
 .hero-grid {
   display: grid;
-  grid-template-columns: 1.08fr 0.92fr;
-  gap: 44px;
+  grid-template-columns: 0.92fr 1.08fr;
+  gap: 36px;
   align-items: center;
 }
 
@@ -226,9 +226,52 @@ a {
   color: var(--text-muted);
 }
 
-.theme-dots {
+.hero-demo-gif {
+  width: 100%;
+  height: auto;
+  display: block;
+  cursor: zoom-in;
+  background: #0f172a;
+}
+
+.gif-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(5, 8, 16, 0.88);
   display: flex;
-  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.gif-lightbox[hidden] {
+  display: none;
+}
+
+.gif-lightbox img {
+  max-width: min(1280px, 94vw);
+  max-height: 90vh;
+  border: 1px solid var(--surface-border);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.75);
+}
+
+.lightbox-close {
+  position: fixed;
+  top: 18px;
+  right: 24px;
+  width: 40px;
+  height: 40px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--surface-border);
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.lightbox-close:hover {
+  border-color: var(--primary);
 }
 
 .theme-dot {
