@@ -16,7 +16,7 @@
       pillNoAdmin: "免管理員權限",
       heroTitle: "讓混亂的 Windows 桌面，一拖瞬間變整齊。",
       heroSubtitle:
-        "專為 Windows 10 / 11 (x64) 打造的原生輕量桌面整理工具。零第三方相依套件、完全離線運作、雙語介面一鍵切換，所有收納動作 100% 安全可逆。",
+        "專為 Windows 10 / 11 (x64) 打造的原生輕量桌面整理工具。零第三方相依套件、零遙測本機運作（僅含可關閉之版本更新檢查）、雙語介面一鍵切換，所有收納動作 100% 安全可逆。",
       ctaMsi: "下載安裝版 (.msi)",
       ctaMsiSub: "推薦・免系統管理員權限",
       ctaZip: "免安裝可攜版 (.zip)",
@@ -70,7 +70,7 @@
         "啟動時透過 SetDefaultDllDirectories 鎖定僅從 System32 載入系統 DLL，阻擋不可信 UNC 網路路徑、任意 URI Scheme 與跨磁碟 NTFS 符號連結遍歷。",
       t2Title: "建置來源可公開驗證",
       t2Desc:
-        "所有正式版皆由 GitHub Actions 從公開原始碼建置，隨附 SHA256SUMS.txt 與 GitHub Build Provenance Attestation，並已整合 SignPath Foundation 開源簽章流程。",
+        "所有正式版皆由 GitHub Actions 從公開原始碼建置，隨附 SHA256SUMS.txt 與 GitHub Build Provenance Attestation；Free code signing provided by SignPath.io, certificate by SignPath Foundation。",
       t3Title: "免 Visual Studio 本機自編譯",
       t3Desc:
         "不放心預編譯執行檔？直接 Clone 原始碼執行 Build.bat，使用 Windows 內建 csc.exe 幾秒內即可自行編譯出完整 DeskCategory.exe。",
@@ -82,6 +82,7 @@
       q3: "支援雙螢幕或不同解析度嗎？",
       a3: "支援！DeskCategory 會依據目前螢幕組合簽章記憶各解析度下的分類框座標與大小，切換外接螢幕時不會亂跑位；同時支援命名佈局快照與 JSON 匯出備份。",
       footerLicense: "依據 GNU General Public License v3.0 (GPL-3.0) 開源授權釋出。",
+      policyLink: "簽章與隱私權政策",
       reportIssue: "問題回報 / Issues",
       sponsorBtn: "🧋 請作者喝珍奶 / Sponsor"
     },
@@ -95,7 +96,7 @@
       pillNoAdmin: "No Admin Required",
       heroTitle: "Declutter your Windows desktop with a single drag.",
       heroSubtitle:
-        "A lightweight, native .NET 4.8 WPF desktop organizer for Windows 10 / 11 (x64). Zero third-party dependencies, 100% offline, instant zh-TW/EN switching, and fully reversible organization.",
+        "A lightweight, native .NET 4.8 WPF desktop organizer for Windows 10 / 11 (x64). Zero third-party dependencies, offline with zero telemetry (optional GitHub release check), instant zh-TW/EN switching, and fully reversible organization.",
       ctaMsi: "Download Installer (.msi)",
       ctaMsiSub: "Recommended • Per-User, No Admin Needed",
       ctaZip: "Portable Archive (.zip)",
@@ -149,7 +150,7 @@
         "Locks native DLL loading to System32 via SetDefaultDllDirectories, blocks untrusted UNC shares and arbitrary URI schemes, and skips NTFS reparse points during cross-volume moves.",
       t2Title: "Verifiable Official Releases",
       t2Desc:
-        "Every official release is built in GitHub Actions from public source with SHA256SUMS.txt, GitHub Build Provenance Attestation, and SignPath Foundation OSS signing integration.",
+        "Every official release is built in GitHub Actions from public source with SHA256SUMS.txt and GitHub Build Provenance Attestations. Free code signing provided by SignPath.io, certificate by SignPath Foundation.",
       t3Title: "Zero-Dependency Local Build",
       t3Desc:
         "Prefer compiling from source yourself? Clone the repo and run Build.bat — it compiles cleanly in seconds using Windows' built-in csc.exe without Visual Studio.",
@@ -161,6 +162,7 @@
       q3: "Does it work across multiple monitors or resolution changes?",
       a3: "Yes! DeskCategory remembers group coordinates per display configuration signature and supports named layout snapshots plus JSON preferences export.",
       footerLicense: "Released under the GNU General Public License v3.0 (GPL-3.0).",
+      policyLink: "Code Signing & Privacy Policy",
       reportIssue: "Report an Issue",
       sponsorBtn: "🧋 Give me a Boba! / Sponsor"
     }

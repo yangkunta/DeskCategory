@@ -29,7 +29,7 @@
 **DeskCategory（桌面分類）** 是一款專為 Windows 10 / 11 設計的免費開源桌面分類整理工具。您可以在桌面上自由建立多個「虛擬分類框」或「資料夾連結」，將捷徑、檔案、資料夾以及系統圖示（本機、資源回收筒、使用者檔案、網路、控制台）有條理地歸類管理，讓桌面時刻保持清爽整潔，且所有整理動作皆可隨時安全還原。
 
 > **為什麼選擇 DeskCategory？**  
-> 零第三方相依套件、完全離線運作無廣告、免系統管理員權限即可安裝，且程式碼全開源並附帶建置來源驗證（Build Provenance Attestation）。
+> 零第三方相依套件、零遙測本機運作無廣告（可於偏好設定關閉版本檢查）、免系統管理員權限即可安裝，且程式碼全開源並附帶建置來源驗證（Build Provenance Attestation）。
 
 ### 快速下載與安裝
 
@@ -95,6 +95,12 @@
 - **自行編譯**：執行 `Build.bat`，將使用系統內建 `csc.exe` 編譯出 `DeskCategory.exe`（無需安裝 Visual Studio 或第三方套件）。
 - **啟動方式**：執行 `DeskCategory.exe`，程式將常駐於右下角系統匣。
 
+### 程式碼簽章與隱私權政策
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- 僅限由 GitHub Actions（`.github/workflows/release.yml`）從公開原始碼自動建置之官方版本，不蒐集任何個人資料或遙測統計；完整條款請參閱 [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)。
+
 ### 贊助與支持
 
 如果 DeskCategory 對您有幫助，歡迎請作者喝杯珍奶支持開發與維護：
@@ -105,7 +111,7 @@
 
 ## English
 
-**DeskCategory** is a lightweight, security-hardened, open-source Windows 10/11 desktop organizer. Built purely with native .NET Framework 4.8 WPF (x64) and Win32 Interop, it requires zero external runtimes, runs 100% offline with zero ads, and keeps every desktop organization action cleanly reversible.
+**DeskCategory** is a lightweight, security-hardened, open-source Windows 10/11 desktop organizer. Built purely with native .NET Framework 4.8 WPF (x64) and Win32 Interop, it requires zero external runtimes, runs offline with zero telemetry (optional GitHub release check can be disabled in Preferences) and zero ads, and keeps every desktop organization action cleanly reversible.
 
 ### Quick Download
 
@@ -127,7 +133,7 @@
    - **Left-drag on blank desktop**: Draw a dashed rectangle on empty desktop space to create a new group and automatically capture any desktop icons inside the selection (dragging directly on an existing icon behaves normally without triggering box creation).
    - **Double-click blank desktop**: Toggle visibility of all groups.
    - **Roll-up & Hover Peek**: Double-click a group header to roll it up; hover over a rolled-up header to peek inside.
-   - **Quick Search (`Alt+Space`)**: Spotlight-style instant search across all groups and Linked Folders (`Enter` to open, `Ctrl+Enter` to reveal in Explorer).
+   - **Quick Search (`Alt+Space`)**: Launcher-style instant search across all groups and Linked Folders (`Enter` to open, `Ctrl+Enter` to reveal in Explorer).
 3. **Sharp Modern UI & 6 Curated Themes**
    - Crisp 90° square corners with **95% default opacity** (adjustable up to 100%).
    - Includes **6 curated color themes (3 Dark / 3 Light)** plus independent per-group or global customization for header color, body background color, font size, and 4 view modes (*Large / Medium / Small Icons, Compact List*).
@@ -164,6 +170,12 @@
 - **Anti-Tampering & Provenance Verification**: Every official release ships with `SHA256SUMS.txt` and **GitHub Build Provenance Attestations** (verify authenticity via `gh attestation verify DeskCategory-<version>-x64.msi --owner yangkunta`), with **SignPath Foundation** free OSS code signing wired into the release pipeline.
 - **Build from source**: Run `Build.bat` to compile `DeskCategory.exe` directly with the built-in `csc.exe` compiler (no Visual Studio or third-party dependencies required).
 - **Run**: Launch `DeskCategory.exe`; manage groups from the desktop or the system tray icon.
+
+### Code Signing & Privacy Policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Applies strictly to official automated GitHub Actions builds from this repository with zero telemetry or personal data collection; full details in [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
 
 ### Support / Sponsor
 
