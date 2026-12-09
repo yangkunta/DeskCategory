@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DeskCategory 桌面分類 — 輕量、安全、開源的 Windows 10/11 桌面整理工具</title>
+  <meta name="description" content="免費開源（GPL-3.0）、免系統管理員權限、零第三方相依套件的 Windows 10/11 桌面分類整理工具。左鍵拖曳框選即分類、雙擊隱藏、Alt+Space 快速搜尋，100% 安全可逆。" />
+  <meta property="og:title" content="DeskCategory (桌面分類) — Windows 10/11 Desktop Organizer" />
+  <meta property="og:description" content="Lightweight, security-hardened, bilingual (繁中/EN) Windows 10/11 desktop organizer with zero dependencies." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://yangkunta.github.io/DeskCategory/" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%231e293b'/%3E%3Crect x='10' y='12' width='20' height='18' fill='%233b82f6'/%3E%3Crect x='34' y='12' width='20' height='18' fill='%2310b981'/%3E%3Crect x='10' y='34' width='44' height='18' fill='%23334155'/%3E%3Crect x='10' y='34' width='44' height='6' fill='%236366f1'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a class="brand" href="#top" aria-label="DeskCategory Home">
+        <span class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="24" height="24">
+            <rect x="2" y="3" width="13" height="12" fill="#3b82f6"/>
+            <rect x="17" y="3" width="13" height="12" fill="#10b981"/>
+            <rect x="2" y="17" width="28" height="12" fill="#334155"/>
+            <rect x="2" y="17" width="28" height="4" fill="#6366f1"/>
+          </svg>
+        </span>
+        <span class="brand-name" data-i18n="brandName">DeskCategory 桌面分類</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#features" data-i18n="navFeatures">核心特色</a>
+        <a href="#shortcuts" data-i18n="navShortcuts">快捷手勢</a>
+        <a href="#security" data-i18n="navSecurity">安全驗證</a>
+        <a href="#faq" data-i18n="navFaq">常見問題</a>
+        <a href="https://github.com/yangkunta/DeskCategory" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button id="langToggle" class="lang-btn" type="button" aria-label="Switch Language">EN / 繁中</button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="pill-row">
+            <span class="pill" data-i18n="pillFree">免費開源 GPL-3.0</span>
+            <span class="pill" data-i18n="pillNoAdmin">免管理員權限</span>
+            <span class="pill" id="releaseVersionBadge">v1.0.0</span>
+          </div>
+
+          <h1 data-i18n="heroTitle">讓混亂的 Windows 桌面，一拖瞬間變整齊。</h1>
+          <p class="hero-subtitle" data-i18n="heroSubtitle">
+            專為 Windows 10 / 11 (x64) 打造的原生輕量桌面整理工具。零第三方相依套件、完全離線運作、雙語介面一鍵切換，所有收納動作 100% 安全可逆。
+          </p>
+
+          <div class="cta-group">
+            <a id="downloadMsiBtn"
+               class="btn btn-primary"
+               href="https://github.com/yangkunta/DeskCategory/releases/latest"
+               target="_blank"
+               rel="noopener noreferrer">
+              <span data-i18n="ctaMsi">下載安裝版 (.msi)</span>
+              <small id="msiMeta" data-i18n="ctaMsiSub">推薦・免系統管理員權限</small>
+            </a>
+
+            <a id="downloadZipBtn"
+               class="btn btn-secondary"
+               href="https://github.com/yangkunta/DeskCategory/releases/latest"
+               target="_blank"
+               rel="noopener noreferrer">
+              <span data-i18n="ctaZip">免安裝可攜版 (.zip)</span>
+              <small id="zipMeta" data-i18n="ctaZipSub">解壓即用・不寫入安裝紀錄</small>
+            </a>
+          </div>
+
+          <p class="hero-meta">
+            <span data-i18n="sysReq">系統需求：Windows 10 / 11 (x64)（內建 .NET Framework 4.8）</span>
+            <span class="dot">•</span>
+            <a href="https://github.com/yangkunta/DeskCategory/releases" target="_blank" rel="noopener noreferrer" data-i18n="allReleases">查看所有版本與 SHA256 校驗碼</a>
+          </p>
+        </div>
+
+        <!-- Interactive Live UI Preview -->
+        <div class="hero-visual">
+          <div class="desktop-stage" id="desktopStage" data-theme="midnight">
+            <div class="stage-topbar">
+              <span class="stage-label" data-i18n="previewLabel">互動預覽：切換主題與捲起狀態</span>
+              <div class="theme-dots" role="group" aria-label="Theme Switcher">
+                <button class="theme-dot active" data-theme-btn="midnight" title="Midnight Blue" type="button"></button>
+                <button class="theme-dot" data-theme-btn="graphite" title="Graphite Dark" type="button"></button>
+                <button class="theme-dot" data-theme-btn="emerald" title="Emerald Slate" type="button"></button>
+                <button class="theme-dot" data-theme-btn="paper" title="Clean Light" type="button"></button>
+              </div>
+            </div>
+
+            <div class="stage-canvas">
+              <div class="group-box" id="demoGroupWork">
+                <div class="group-header">
+                  <span class="group-title" data-i18n="demoBox1">工作文件</span>
+                  <button class="rollup-btn" id="toggleRollupBtn" type="button" data-i18n="demoRollup">雙擊捲起 / 展開</button>
+                </div>
+                <div class="group-body" id="demoGroupBody">
+                  <div class="desk-item"><span class="ico ico-doc"></span><span data-i18n="itemReport">Q4 企劃書.docx</span></div>
+                  <div class="desk-item"><span class="ico ico-xls"></span><span data-i18n="itemSheet">預算表.xlsx</span></div>
+                  <div class="desk-item"><span class="ico ico-pdf"></span><span data-i18n="itemSpec">架構規格.pdf</span></div>
+                  <div class="desk-item"><span class="ico ico-dir"></span><span data-i18n="itemAssets">設計素材</span></div>
+                </div>
+              </div>
+
+              <div class="group-box group-box-compact">
+                <div class="group-header">
+                  <span class="group-title" data-i18n="demoBox2">資料夾連結：Downloads</span>
+                  <span class="group-badge">LIVE</span>
+                </div>
+                <div class="group-body compact-list">
+                  <div class="list-row"><span>← ..</span><span class="muted" data-i18n="itemBack">返回上層</span></div>
+                  <div class="list-row"><span>📁 Installers</span><span class="muted">12 items</span></div>
+                  <div class="list-row"><span>🖼️ capture_01.png</span><span class="muted">842 KB</span></div>
+                </div>
+              </div>
+
+              <div class="search-pill">
+                <span class="kbd">Alt + Space</span>
+                <span class="search-text" data-i18n="demoSearch">全域快速搜尋所有分類框與資料夾…</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features Section -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2 data-i18n="featuresTitle">專為高效 Windows 桌面打造的六大核心功能</h2>
+          <p data-i18n="featuresSub">不綁帳號、不連網偷傳資料，只給你純粹流暢的桌面分類體驗。</p>
+        </div>
+
+        <div class="card-grid">
+          <article class="feature-card">
+            <div class="card-tag">01</div>
+            <h3 data-i18n="f1Title">雙模式分類框（虛擬 + 實體連結）</h3>
+            <p data-i18n="f1Desc">虛擬分類框會將桌面捷徑、檔案與「本機 / 資源回收筒」等系統圖示整潔收納而不重複佔位；拖出或刪除即自動還原。資料夾連結則即時鏡像本機目錄並支援框內進子資料夾。</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="card-tag">02</div>
+            <h3 data-i18n="f2Title">左鍵拖曳框選、雙擊瞬間隱身</h3>
+            <p data-i18n="f2Desc">在桌面空白處按住左鍵拖出虛線，放開即建立新分類框並自動納入框內圖示；雙擊桌面空白處可一鍵隱藏或顯示所有分類框，Win+D 顯示桌面依然穩固貼合底層。</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="card-tag">03</div>
+            <h3 data-i18n="f3Title">標題列捲起與懸停預覽</h3>
+            <p data-i18n="f3Desc">雙擊分類框標題列即可收合為精簡標題條，釋放桌布空間；滑鼠移入時自動暫時展開，移開後自動收起。</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="card-tag">04</div>
+            <h3 data-i18n="f4Title">Alt + Space 全域快速搜尋</h3>
+            <p data-i18n="f4Desc">無論分類框是否捲起或隱藏，按下 Alt + Space 即可跨所有分類框與連結資料夾即時搜尋，Enter 直接開啟檔案，Ctrl + Enter 開啟所在資料夾。</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="card-tag">05</div>
+            <h3 data-i18n="f5Title">智慧自動歸類與多螢幕快照</h3>
+            <p data-i18n="f5Desc">內建「智慧桌面匯入精靈」依副檔名規則自動分組，支援桌面新檔案自動歸類、多螢幕解析度佈局記憶、命名快照還原與 JSON 偏好匯出。</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="card-tag">06</div>
+            <h3 data-i18n="f6Title">俐落直角主題與繁英雙語</h3>
+            <p data-i18n="f6Desc">90° 直角現代卡片外觀，內建 6 組深淺配色主題、4 種檢視模式（大/中/小圖示與精簡清單），可隨時一鍵切換繁體中文與 English。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Shortcuts Section -->
+    <section id="shortcuts" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2 data-i18n="shortcutsTitle">順手好記的滑鼠手勢與快捷鍵</h2>
+        </div>
+        <div class="shortcut-grid">
+          <div class="shortcut-item"><kbd data-i18n="s1Key">桌面空白處左鍵拖曳</kbd><span data-i18n="s1Desc">框選建立新分類框並自動收入圖示</span></div>
+          <div class="shortcut-item"><kbd data-i18n="s2Key">雙擊桌面空白處</kbd><span data-i18n="s2Desc">快速隱藏 / 顯示所有桌面分類框</span></div>
+          <div class="shortcut-item"><kbd data-i18n="s3Key">雙擊分類框標題列</kbd><span data-i18n="s3Desc">捲起收合 / 展開該分類框</span></div>
+          <div class="shortcut-item"><kbd>Alt + Space</kbd><span data-i18n="s4Desc">開啟全域快速搜尋視窗</span></div>
+          <div class="shortcut-item"><kbd>Ctrl + Alt + N</kbd><span data-i18n="s5Desc">新增一個虛擬分類框</span></div>
+          <div class="shortcut-item"><kbd>Ctrl + Alt + H</kbd><span data-i18n="s6Desc">快速切換隱藏 / 顯示所有分類框</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Security & Trust Section -->
+    <section id="security" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2 data-i18n="securityTitle">開源透明與企業級安全強化</h2>
+          <p data-i18n="securitySub">桌面工具擁有高頻檔案操作權限，我們把資安防護當作核心規格來設計。</p>
+        </div>
+        <div class="trust-grid">
+          <div class="trust-card">
+            <h3 data-i18n="t1Title">DLL 防劫持與路徑防護</h3>
+            <p data-i18n="t1Desc">啟動時透過 SetDefaultDllDirectories 鎖定僅從 System32 載入系統 DLL，阻擋不可信 UNC 網路路徑、任意 URI Scheme 與跨磁碟 NTFS 符號連結遍歷。</p>
+          </div>
+          <div class="trust-card">
+            <h3 data-i18n="t2Title">建置來源可公開驗證</h3>
+            <p data-i18n="t2Desc">所有正式版皆由 GitHub Actions 從公開原始碼建置，隨附 SHA256SUMS.txt 與 GitHub Build Provenance Attestation，並已整合 SignPath Foundation 開源簽章流程。</p>
+          </div>
+          <div class="trust-card">
+            <h3 data-i18n="t3Title">免 Visual Studio 本機自編譯</h3>
+            <p data-i18n="t3Desc">不放心預編譯執行檔？直接 Clone 原始碼執行 Build.bat，使用 Windows 內建 csc.exe 幾秒內即可自行編譯出完整 DeskCategory.exe。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ Section -->
+    <section id="faq" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2 data-i18n="faqTitle">常見問題 (FAQ)</h2>
+        </div>
+        <div class="faq-list">
+          <details open>
+            <summary data-i18n="q1">下載執行時出現 Windows SmartScreen 藍色提示怎麼辦？</summary>
+            <p data-i18n="a1">由於開源專案剛發佈且尚未具備高價商業 EV 憑證，Windows 可能會顯示「已保護您的電腦」提示。您可以點選「其他資訊 → 仍要執行」，或透過 Release 附帶的 SHA256SUMS.txt 與 GitHub Attestation 驗證檔案未遭竄改。我們也正在申請 SignPath Foundation 免費開源憑證中。</p>
+          </details>
+          <details>
+            <summary data-i18n="q2">把桌面檔案拖進虛擬分類框後，原始檔案會被搬去哪裡？會遺失嗎？</summary>
+            <p data-i18n="a2">不會遺失。從桌面拖入的項目會安全託管於本機應用程式的 DesktopStorage 中（因此桌面不再重複顯示）；只要您將項目拖回桌面、右鍵移出、刪除分類框，或點擊系統匣「一鍵還原所有收納項目回桌面」，所有檔案都會完整無損回到桌面。</p>
+          </details>
+          <details>
+            <summary data-i18n="q3">支援雙螢幕或不同解析度嗎？</summary>
+            <p data-i18n="a3">支援！DeskCategory 會依據目前螢幕組合簽章記憶各解析度下的分類框座標與大小，切換外接螢幕時不會亂跑位；同時支援命名佈局快照與 JSON 匯出備份。</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>DeskCategory (桌面分類)</strong>
+        <p class="muted" data-i18n="footerLicense">依據 GNU General Public License v3.0 (GPL-3.0) 開源授權釋出。</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/yangkunta/DeskCategory" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+        <a href="https://github.com/yangkunta/DeskCategory/issues" target="_blank" rel="noopener noreferrer" data-i18n="reportIssue">問題回報 / Issues</a>
+        <a href="https://line2any.bobaboba.me" target="_blank" rel="noopener noreferrer" data-i18n="sponsorBtn">🧋 請作者喝珍奶 / Sponsor</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

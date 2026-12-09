@@ -1,14 +1,51 @@
-# DeskCategory (桌類)
+<div align="center">
 
-> **A lightweight, security-hardened, bilingual (繁體中文 / English) Windows 11 desktop category organizer — built with native .NET Framework 4.8 WPF (x64) and zero third-party dependencies.**
+# DeskCategory (桌面分類)
 
-[繁體中文](#繁體中文) | [English](#english)
+**輕量、高安全性、繁英雙語的 Windows 10 / 11 桌面分類整理工具**  
+*A lightweight, security-hardened, bilingual (繁體中文 / English) Windows 10/11 desktop category organizer — built with native .NET Framework 4.8 WPF (x64) and zero third-party dependencies.*
+
+[![Latest Release](https://img.shields.io/github/v/release/yangkunta/DeskCategory?style=flat-square&color=2563EB&label=Release)](https://github.com/yangkunta/DeskCategory/releases/latest)
+[![Total Downloads](https://img.shields.io/github/downloads/yangkunta/DeskCategory/total?style=flat-square&color=10B981&label=Downloads)](https://github.com/yangkunta/DeskCategory/releases)
+[![Build & Release](https://img.shields.io/github/actions/workflow/status/yangkunta/DeskCategory/release.yml?branch=main&style=flat-square&label=CI%20Build)](https://github.com/yangkunta/DeskCategory/actions)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=flat-square)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20(x64)-0078D6?style=flat-square&logo=windows)](https://github.com/yangkunta/DeskCategory/releases/latest)
+[![Language](https://img.shields.io/badge/UI-%E7%B9%81%E9%AB%94%E4%B8%AD%E6%96%87%20%2F%20English-7C3AED?style=flat-square)](#%E7%B9%81%E9%AB%94%E4%B8%AD%E6%96%87)
+
+[🌐 官方介紹頁 / Website](https://yangkunta.github.io/DeskCategory/) • [⬇️ 下載最新版 / Download](https://github.com/yangkunta/DeskCategory/releases/latest) • [繁體中文](#繁體中文) • [English](#english) • [🧋 贊助 / Sponsor](https://line2any.bobaboba.me)
+
+</div>
+
+<!-- 視覺展示版位（錄製完成後放入 docs/assets/ 並取消註解即可顯示）
+<div align="center">
+  <img src="docs/assets/hero-demo.gif" alt="DeskCategory 操作動圖展示" width="820" />
+</div>
+-->
 
 ---
 
 ## 繁體中文
 
-**DeskCategory（桌類）** 是一款專為 Windows 10 / 11 設計的桌面分類整理工具。您可以在桌面上自由建立多個「虛擬分類框」或「資料夾連結」，將捷徑、檔案、資料夾以及系統圖示（本機、資源回收筒、使用者檔案、網路、控制台）有條理地歸類管理，讓桌面時刻保持清爽整潔，且所有整理動作皆可隨時安全還原。
+**DeskCategory（桌面分類）** 是一款專為 Windows 10 / 11 設計的免費開源桌面分類整理工具。您可以在桌面上自由建立多個「虛擬分類框」或「資料夾連結」，將捷徑、檔案、資料夾以及系統圖示（本機、資源回收筒、使用者檔案、網路、控制台）有條理地歸類管理，讓桌面時刻保持清爽整潔，且所有整理動作皆可隨時安全還原。
+
+> **為什麼選擇 DeskCategory？**  
+> 零第三方相依套件、完全離線運作無廣告、免系統管理員權限即可安裝，且程式碼全開源並附帶建置來源驗證（Build Provenance Attestation）。
+
+### 快速下載與安裝
+
+| 版本 | 適用情境 | 下載連結 |
+| :--- | :--- | :--- |
+| **Per-User 安裝包 (`.msi`)** | 推薦多數使用者，免系統管理員權限、自動建立開始功能表與桌面捷徑、支援無痛升級與內建自動更新驗證 | [前往 Releases 下載 MSI](https://github.com/yangkunta/DeskCategory/releases/latest) |
+| **免安裝可攜版 (`.zip`)** | 解壓縮後直接執行 `DeskCategory.exe`，適合隨身碟或不想寫入安裝紀錄的使用者 | [前往 Releases 下載 ZIP](https://github.com/yangkunta/DeskCategory/releases/latest) |
+
+> [!NOTE]
+> 若初次執行時遇到 Windows SmartScreen 藍色提示，可點選「其他資訊 → 仍要執行」（專案已整合 SignPath Foundation 免費開源簽章流程，申請審核通過後將自動具備數位簽章）；亦可透過 `gh attestation verify` 驗證官方建置來源，或執行 `Build.bat` 本機自行編譯。
+
+<!-- 靜態截圖展示版位（放入 docs/assets/themes-preview.png 後取消註解）
+<p align="center">
+  <img src="docs/assets/themes-preview.png" alt="DeskCategory 主題與桌面分類預覽" width="820" />
+</p>
+-->
 
 ### 核心特色
 
@@ -68,7 +105,17 @@
 
 ## English
 
-**DeskCategory** is a lightweight, security-hardened Windows 10/11 desktop organizer. Built purely with native .NET Framework 4.8 WPF (x64) and Win32 Interop, it requires zero external runtimes and keeps every desktop organization action cleanly reversible.
+**DeskCategory** is a lightweight, security-hardened, open-source Windows 10/11 desktop organizer. Built purely with native .NET Framework 4.8 WPF (x64) and Win32 Interop, it requires zero external runtimes, runs 100% offline with zero ads, and keeps every desktop organization action cleanly reversible.
+
+### Quick Download
+
+| Package | Best For | Download |
+| :--- | :--- | :--- |
+| **Per-User Installer (`.msi`)** | Recommended for most users — no admin elevation required, automatic Start Menu/Desktop shortcuts, seamless upgrades & verified auto-updates | [Latest MSI Release](https://github.com/yangkunta/DeskCategory/releases/latest) |
+| **Portable Archive (`.zip`)** | Extract and run `DeskCategory.exe` directly with zero installation footprint | [Latest Portable ZIP](https://github.com/yangkunta/DeskCategory/releases/latest) |
+
+> [!NOTE]
+> If Windows SmartScreen displays an unrecognized app prompt on early builds, click **More info → Run anyway** (SignPath Foundation free OSS code signing is integrated in our release pipeline and pending onboarding), verify the artifact with `gh attestation verify`, or compile directly from source via `Build.bat`.
 
 ### Key Features
 
