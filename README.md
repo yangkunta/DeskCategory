@@ -16,11 +16,9 @@
 
 </div>
 
-<!-- 視覺展示版位（錄製完成後放入 docs/assets/ 並取消註解即可顯示）
 <div align="center">
-  <img src="docs/assets/hero-demo.gif" alt="DeskCategory 操作動圖展示" width="820" />
+  <img src="docs/assets/demo-zh-TW.gif" alt="DeskCategory 繁體中文功能操作動圖展示" width="820" />
 </div>
--->
 
 ---
 
@@ -110,6 +108,10 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 ---
 
 ## English
+
+<div align="center">
+  <img src="docs/assets/demo-en-US.gif" alt="DeskCategory English Feature Walkthrough GIF" width="820" />
+</div>
 
 **DeskCategory** is a lightweight, security-hardened, open-source Windows 10/11 desktop organizer. Built purely with native .NET Framework 4.8 WPF (x64) and Win32 Interop, it requires zero external runtimes, runs offline with zero telemetry (optional GitHub release check can be disabled in Preferences) and zero ads, and keeps every desktop organization action cleanly reversible.
 
